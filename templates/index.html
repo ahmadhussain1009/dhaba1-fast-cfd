@@ -2,142 +2,256 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dhaba 1 FAST NUCES CFD - Real-Time Ordering & Management</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+    <title>Dhaba OS • Konta Brothers</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
-        @keyframes pulse-border {
-            0%, 100% { border-color: #f59e0b; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
-            50% { border-color: #d97706; box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+        :root {
+            --bg-canvas: #F5F5F7;
+            --card-bg: #FFFFFF;
+            --ink-primary: #1D1D1F;
+            --ink-secondary: #6E6E73;
+            --hairline: rgba(0, 0, 0, 0.08);
         }
-        .new-order-pulse { animation: pulse-border 2s infinite; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+            background-color: var(--bg-canvas);
+            color: var(--ink-primary);
+            -webkit-font-smoothing: antialiased;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .glass-bar {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: saturate(180%) blur(20px);
+            -webkit-backdrop-filter: saturate(180%) blur(20px);
+            border-bottom: 1px solid var(--hairline);
+        }
+        .apple-card {
+            background: var(--card-bg);
+            border: 1px solid var(--hairline);
+            border-radius: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+        }
+        .seg-pill {
+            background: rgba(118, 118, 128, 0.12);
+            border-radius: 12px;
+            padding: 3px;
+        }
+        .seg-btn-active {
+            background: #FFFFFF;
+            color: #1D1D1F;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         @media print {
             body * { visibility: hidden; }
-            #qr-print-area, #qr-print-area * { visibility: visible; }
-            #qr-print-area { position: absolute; left: 0; top: 0; width: 100%; display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 16px !important; }
+            body.printing-receipt #receipt-print-area,
+            body.printing-receipt #receipt-print-area * { visibility: visible; }
+            body.printing-receipt #receipt-print-area {
+                position: absolute; left: 0; top: 0; width: 76mm; padding: 4mm;
+                background: #fff; color: #000; font-family: "Courier New", Courier, monospace;
+            }
+            body:not(.printing-receipt) #qr-print-area,
+            body:not(.printing-receipt) #qr-print-area * { visibility: visible; }
+            body:not(.printing-receipt) #qr-print-area {
+                position: absolute; left: 0; top: 0; width: 100%;
+                display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 16px !important;
+            }
         }
     </style>
 </head>
-<body class="min-h-screen flex flex-col bg-stone-50 text-slate-900">
+<body class="min-h-screen flex flex-col">
 
     <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+    <div id="receipt-print-area" class="hidden print:block"></div>
 
-    <!-- Top Navigation & 4-Role Switcher -->
-    <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-lg border-b border-slate-800">
-        <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+    <!-- Failover Power / Network Status Bar -->
+    <div id="failover-banner" class="hidden bg-amber-500 text-slate-950 text-[11px] font-bold px-4 py-1.5 text-center">
+        <i class="fa-solid fa-bolt mr-1"></i>
+        <span id="failover-text">Backup Mode Active: Queuing orders offline until Wi-Fi / Power returns.</span>
+        <button type="button" onclick="syncOfflineQueue()" class="ml-2 underline">Sync Now</button>
+    </div>
+
+    <!-- Frosted Glass Header -->
+    <header class="glass-bar sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white text-xl shadow-md">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-b from-amber-400 to-orange-500 flex items-center justify-center text-white text-base shadow-sm">
                         <i class="fa-solid fa-mug-hot"></i>
                     </div>
                     <div>
                         <div class="flex items-center gap-2">
-                            <h1 id="header-dhaba-name" class="font-extrabold text-base sm:text-lg tracking-tight text-white">Dhaba 1 FAST NUCES CFD</h1>
-                            <span id="dhaba-status-pill" class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">OPEN</span>
+                            <h1 id="header-dhaba-name" class="font-bold text-base tracking-tight">Dhaba 1 FAST NUCES CFD</h1>
+                            <span id="dhaba-status-pill" class="px-2 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-emerald-500/15 text-emerald-700">Open</span>
                         </div>
-                        <div class="flex items-center gap-2 text-xs text-slate-400">
-                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                            <span>Cyber-Hardened Live Sync • <strong class="text-amber-400">Software Developed by Konta Brothers</strong></span>
+                        <div class="flex items-center gap-1.5 text-[11px] text-[#6E6E73]">
+                            <span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            <span id="sync-label">Live Sync</span>
+                            <span>• Konta Brothers</span>
                         </div>
                     </div>
                 </div>
-                <div class="md:hidden px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold">
-                    Table #{{ table }}
-                </div>
+                <span class="md:hidden px-2.5 py-1 rounded-full bg-black/5 text-[11px] font-semibold">
+                    {{ 'Girls Hostel' if table == 99 else 'Table #' ~ table }}
+                </span>
             </div>
 
-            <nav class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-                <button onclick="switchRole('student')" id="nav-student" class="role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-amber-500 text-slate-950 shadow-sm">
-                    <i class="fa-solid fa-utensils"></i><span>Student Menu</span>
+            <!-- Mobile-Friendly Segmented Switcher -->
+            <nav class="seg-pill grid grid-cols-4 gap-1 sm:flex sm:items-center">
+                <button type="button" onclick="switchRole('student')" id="nav-student" class="seg-btn-active flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-[9px] text-xs font-semibold transition">
+                    <i class="fa-solid fa-utensils text-amber-500"></i><span>Menu</span>
                 </button>
-                <button onclick="switchRole('counter')" id="nav-counter" class="role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">
-                    <i class="fa-solid fa-mobile-screen-button"></i><span>Counter Live</span>
-                    <span id="counter-badge" class="hidden px-1.5 py-0.5 text-[10px] font-extrabold rounded-full bg-rose-500 text-white">0</span>
+                <button type="button" onclick="switchRole('counter')" id="nav-counter" class="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-[9px] text-xs font-medium text-[#6E6E73] transition">
+                    <i class="fa-solid fa-bell-concierge"></i><span>Counter</span>
+                    <span id="counter-badge" class="hidden px-1.5 text-[10px] font-bold rounded-full bg-rose-500 text-white">0</span>
                 </button>
-                <button onclick="switchRole('admin')" id="nav-admin" class="role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">
-                    <i class="fa-solid fa-chart-line"></i><span>Dhaba Admin</span>
+                <button type="button" onclick="switchRole('admin')" id="nav-admin" class="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-[9px] text-xs font-medium text-[#6E6E73] transition">
+                    <i class="fa-solid fa-chart-pie"></i><span>Admin</span>
                 </button>
-                <button onclick="switchRole('owner')" id="nav-owner" class="role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">
-                    <i class="fa-solid fa-shield-halved"></i><span>Owner & QR</span>
+                <button type="button" onclick="switchRole('owner')" id="nav-owner" class="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-[9px] text-xs font-medium text-[#6E6E73] transition">
+                    <i class="fa-solid fa-shield-halved"></i><span>Owner</span>
                 </button>
             </nav>
         </div>
     </header>
 
-    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5">
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5">
 
-        <!-- VIEW 1: STUDENT TAP-ONLY MENU -->
-        <section id="view-student" class="space-y-6">
+        <!-- ==================== VIEW 1: STUDENT MENU ==================== -->
+        <section id="view-student" class="space-y-5">
             {% if not valid_qr %}
-            <div class="bg-rose-50 border-2 border-rose-300 rounded-2xl p-6 sm:p-8 text-center space-y-3">
-                <i class="fa-solid fa-triangle-exclamation text-4xl text-rose-600"></i>
-                <h2 class="text-xl font-extrabold text-rose-950">QR Code Verification Failed</h2>
-                <div class="bg-white border border-rose-200 rounded-xl p-3 text-xs sm:text-sm font-mono text-rose-800 max-w-lg mx-auto">
-                    Reason: {{ qr_error }}
+            <div class="apple-card p-8 text-center max-w-md mx-auto space-y-3">
+                <div class="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-600 flex items-center justify-center mx-auto text-xl">
+                    <i class="fa-solid fa-qrcode"></i>
                 </div>
-                <p class="text-xs text-slate-600 max-w-md mx-auto">
-                    Make sure your phone is connected to the same Wi-Fi as the Dhaba server (<strong>http://{{ lan_ip }}:5000</strong>) and scan a fresh QR from <strong>Owner &amp; QR</strong>.
-                </p>
-                <a href="/" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Load Table #1 Session</a>
+                <h2 class="text-lg font-bold">Invalid Table QR</h2>
+                <p class="text-xs text-[#6E6E73]">{{ qr_error }}</p>
+                <a href="/" class="inline-block mt-2 px-5 py-2.5 rounded-full bg-[#1D1D1F] text-white text-xs font-semibold">Open Table #1</a>
             </div>
             {% else %}
-            <div class="bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 rounded-2xl p-4 sm:p-6 text-white shadow-lg flex items-center gap-4">
-                <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/15 border border-white/25 flex flex-col items-center justify-center shrink-0">
-                    <span class="text-[10px] uppercase tracking-widest font-bold text-amber-100">TABLE</span>
-                    <span class="text-2xl sm:text-3xl font-black leading-none">{{ table }}</span>
-                </div>
-                <div>
-                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/20 text-xs font-medium text-amber-100 mb-1">
-                        <i class="fa-solid fa-qrcode"></i><span>HMAC Verified Table Session</span>
+
+            <!-- Clean Hero Banner -->
+            <div class="apple-card p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#1D1D1F] text-white flex flex-col items-center justify-center shrink-0">
+                        <span class="text-[9px] uppercase tracking-widest text-white/60 font-semibold">{{ 'HOSTEL' if table == 99 else 'TABLE' }}</span>
+                        <span class="text-xl sm:text-2xl font-bold leading-none mt-0.5">{{ 'GH' if table == 99 else table }}</span>
                     </div>
-                    <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Tap to Order Fresh & Hot</h2>
-                    <p class="text-xs sm:text-sm text-amber-100/90 mt-0.5">Zero typing required—select items below and your order rings directly at the counter.</p>
+                    <div>
+                        <h2 class="text-lg sm:text-2xl font-bold tracking-tight">Freshly Prepared. Fast Delivery.</h2>
+                        <p class="text-xs text-[#6E6E73] mt-0.5">{{ "Girls Hostel Direct Delivery • JazzCash Verified with Live ETA Updates." if table == 99 else "Order to your table or Girls Hostel with live ETA & JazzCash verification." }}</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="notif-perm-btn" onclick="requestMobileNotifs(true)" class="px-3 py-2 rounded-xl bg-amber-500/15 text-amber-900 text-xs font-semibold">
+                        <i class="fa-solid fa-bell mr-1"></i>Alerts
+                    </button>
+                    <input type="text" id="track-code-input" placeholder="DHB-1001" maxlength="12" class="w-28 px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10 focus:outline-none">
+                    <button type="button" onclick="trackCustomCode()" class="px-3.5 py-2 rounded-xl bg-[#1D1D1F] text-white text-xs font-semibold">Track</button>
                 </div>
             </div>
 
-            <!-- Live Order Progress Stepper for this Table -->
+            <!-- Live Order Progress & Counter ETA Banner -->
             <div id="student-live-orders-wrapper" class="hidden space-y-3">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-                    Live Order Status for Table #{{ table }}
-                </h3>
+                <div class="flex items-center gap-2 text-xs font-semibold text-[#6E6E73] px-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>Live Order Status &amp; Counter ETA</span>
+                </div>
                 <div id="student-live-orders-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                <!-- Menu Column -->
                 <div class="lg:col-span-2 space-y-4">
-                    <div class="flex items-center gap-2 overflow-x-auto pb-1" id="student-category-tabs">
-                        <button onclick="filterCategory('All')" class="cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white shadow-sm whitespace-nowrap">All Items</button>
-                        <button onclick="filterCategory('Chai & Beverages')" class="cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Chai & Beverages</button>
-                        <button onclick="filterCategory('Paratha & Nashta')" class="cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Paratha & Nashta</button>
-                        <button onclick="filterCategory('Snacks & Fast Food')" class="cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Snacks & Fast Food</button>
-                        <button onclick="filterCategory('Desi Meals')" class="cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Desi Meals</button>
+                    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="student-category-tabs">
+                        <button type="button" onclick="filterCategory('All')" class="cat-pill px-4 py-2 rounded-full text-xs font-semibold bg-[#1D1D1F] text-white whitespace-nowrap">All Items</button>
+                        <button type="button" onclick="filterCategory('Chai & Beverages')" class="cat-pill px-4 py-2 rounded-full text-xs font-medium bg-white border border-black/10 whitespace-nowrap">Chai &amp; Beverages</button>
+                        <button type="button" onclick="filterCategory('Paratha & Nashta')" class="cat-pill px-4 py-2 rounded-full text-xs font-medium bg-white border border-black/10 whitespace-nowrap">Paratha &amp; Nashta</button>
+                        <button type="button" onclick="filterCategory('Snacks & Fast Food')" class="cat-pill px-4 py-2 rounded-full text-xs font-medium bg-white border border-black/10 whitespace-nowrap">Snacks &amp; Fast Food</button>
+                        <button type="button" onclick="filterCategory('Desi Meals')" class="cat-pill px-4 py-2 rounded-full text-xs font-medium bg-white border border-black/10 whitespace-nowrap">Desi Meals</button>
                     </div>
                     <div id="student-menu-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
                 </div>
 
-                <!-- Sticky Cart -->
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-lg p-5 lg:sticky lg:top-24">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+                <!-- Sticky Mobile-Friendly Cart -->
+                <div id="cart-panel" class="apple-card p-5 lg:sticky lg:top-20 space-y-4">
+                    <div class="flex items-center justify-between">
                         <div>
-                            <h3 class="font-extrabold text-slate-900 text-base">Your Table Cart</h3>
-                            <p class="text-xs text-slate-500">Table #<span class="font-bold text-amber-600">{{ table }}</span></p>
+                            <h3 class="font-bold text-base">Your Order</h3>
+                            <p id="cart-location-label" class="text-xs text-[#6E6E73]">Dine-In • Table #{{ table }}</p>
                         </div>
-                        <button onclick="clearCart()" id="clear-cart-btn" class="hidden text-xs font-semibold text-rose-600">Clear</button>
+                        <button type="button" onclick="clearCart()" id="clear-cart-btn" class="hidden text-xs font-semibold text-rose-500">Clear</button>
                     </div>
-                    <div id="cart-items-container" class="space-y-2.5 max-h-72 overflow-y-auto"></div>
-                    <div class="mt-4 pt-4 border-t border-slate-200">
-                        <div class="flex items-center justify-between text-lg font-black text-slate-900 mb-4">
-                            <span>Total Bill</span>
-                            <span class="text-amber-600">Rs. <span id="cart-total-price">0</span></span>
+
+                    <!-- 3-Way Order Mode: Hidden when scanned via dedicated Girls Hostel QR (table == 99) -->
+                    <div id="order-mode-switcher" class="seg-pill grid grid-cols-3 gap-1 {{ 'hidden' if table == 99 else '' }}">
+                        <button type="button" id="mode-dine-btn" onclick="setOrderMode('dine_in')" class="seg-btn-active py-2 rounded-[9px] text-[11px] font-semibold">Table</button>
+                        <button type="button" id="mode-hostel-btn" onclick="setOrderMode('hostel')" class="py-2 rounded-[9px] text-[11px] font-medium text-[#6E6E73]">Girls Hostel</button>
+                        <button type="button" id="mode-faculty-btn" onclick="setOrderMode('faculty')" class="py-2 rounded-[9px] text-[11px] font-medium text-[#6E6E73]"><i class="fa-solid fa-crown mr-1 text-amber-500"></i>Faculty</button>
+                    </div>
+
+                    <!-- Faculty VIP Passkey & Hospitality Box -->
+                    <div id="faculty-details-box" class="hidden bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-extrabold uppercase tracking-wide text-amber-900"><i class="fa-solid fa-crown mr-1"></i>Faculty VIP Hospitality</span>
+                            <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-900 text-[10px] font-bold">Priority Service</span>
                         </div>
-                        <button id="place-order-btn" onclick="placeOrder()" disabled class="w-full py-3.5 px-4 rounded-xl font-extrabold text-sm text-white bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 shadow-md transition flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-paper-plane"></i><span>Place Order Now</span>
+                        <input type="password" id="faculty-key-input" maxlength="32" placeholder="Enter Private Faculty Passkey *" class="w-full px-3 py-2 text-xs font-semibold rounded-xl bg-white border border-amber-300 focus:outline-none">
+                        <input type="text" id="faculty-office-input" maxlength="60" placeholder="Faculty Office / Cabin or Table # (optional)" class="w-full px-3 py-2 text-xs rounded-xl bg-white border border-amber-300 focus:outline-none">
+                        <div class="flex flex-wrap gap-1.5 pt-0.5">
+                            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-[11px] font-semibold cursor-pointer">
+                                <input type="checkbox" id="vip-opt-tissue" checked class="accent-amber-600"> Tissue Papers
+                            </label>
+                            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-[11px] font-semibold cursor-pointer">
+                                <input type="checkbox" id="vip-opt-crockery" checked class="accent-amber-600"> Clean Crockery
+                            </label>
+                            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-[11px] font-semibold cursor-pointer">
+                                <input type="checkbox" id="vip-opt-hot" checked class="accent-amber-600"> Extra Hot
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="hostel-details-box" class="hidden bg-purple-500/8 border border-purple-500/20 rounded-2xl p-3.5 space-y-2">
+                        <label class="block text-[11px] font-semibold text-purple-900">Girls Hostel Wing &amp; Room No. *</label>
+                        <input type="text" id="hostel-room-input" maxlength="60" placeholder="e.g. Wing B, Room 204 or Main Gate" class="w-full px-3 py-2 text-xs rounded-xl bg-white border border-purple-200 focus:outline-none">
+                        <input type="tel" id="hostel-phone-input" maxlength="15" placeholder="Mobile / WhatsApp (03xx-xxxxxxx) optional" class="w-full px-3 py-2 text-xs rounded-xl bg-white border border-purple-200 focus:outline-none">
+                    </div>
+
+                    <div id="cart-items-container" class="space-y-2 max-h-56 overflow-y-auto"></div>
+
+                    <!-- Cash vs JazzCash -->
+                    <div class="pt-3 border-t border-black/8 space-y-2.5">
+                        <div class="text-[11px] font-semibold text-[#6E6E73]">Payment Method</div>
+                        <div class="seg-pill grid grid-cols-2 gap-1">
+                            <button type="button" id="pay-cash-btn" onclick="setPaymentMethod('CASH')" class="seg-btn-active py-2 rounded-[9px] text-xs font-semibold">Cash</button>
+                            <button type="button" id="pay-jc-btn" onclick="setPaymentMethod('JAZZCASH')" class="py-2 rounded-[9px] text-xs font-medium text-[#6E6E73]">JazzCash</button>
+                        </div>
+
+                        <div id="jazzcash-box" class="hidden bg-rose-500/8 border border-rose-500/20 rounded-2xl p-3.5 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <div class="text-[10px] font-bold uppercase text-rose-800">Send JazzCash To</div>
+                                    <div id="jc-display-num" class="text-sm font-extrabold select-all">0300-0000000</div>
+                                    <div id="jc-display-title" class="text-[11px] text-[#6E6E73]">Dhaba 1 FAST CFD</div>
+                                </div>
+                                <button type="button" onclick="copyJazzCashNum()" class="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-700 text-[11px] font-bold">Copy</button>
+                            </div>
+                            <input type="text" id="jazzcash-tid-input" maxlength="16" placeholder="Enter JazzCash Transaction ID (TID) *" class="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl bg-white border border-rose-200 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-black/8 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-[#6E6E73]">Total</span>
+                            <span class="text-xl font-bold">Rs. <span id="cart-total-price">0</span></span>
+                        </div>
+                        <button type="button" id="place-order-btn" onclick="placeOrder()" disabled class="w-full py-3.5 px-4 rounded-full font-semibold text-sm text-white bg-[#1D1D1F] hover:bg-black disabled:bg-black/20 transition flex items-center justify-center gap-2">
+                            <span>Place Order</span>
+                            <i class="fa-solid fa-arrow-right text-xs"></i>
                         </button>
                     </div>
                 </div>
@@ -145,163 +259,323 @@
             {% endif %}
         </section>
 
-        <!-- VIEW 2: COUNTER LIVE SCREEN -->
+        <!-- ==================== VIEW 2: COUNTER LIVE ==================== -->
         <section id="view-counter" class="hidden space-y-5">
-            <div id="counter-lock" class="max-w-md mx-auto bg-white rounded-2xl p-8 border border-slate-200 shadow-lg text-center my-8">
-                <h2 class="text-xl font-extrabold text-slate-900">Counter Mobile Screen</h2>
-                <p class="text-xs text-slate-500 mt-1 mb-5">Enter Counter Staff PIN</p>
-                <div class="flex gap-2 max-w-xs mx-auto">
-                    <input type="password" id="counter-pin" placeholder="PIN" onkeydown="if(event.key==='Enter') unlockRole('counter')" class="w-full px-4 py-2.5 text-center font-bold rounded-xl border border-slate-300">
-                    <button onclick="unlockRole('counter')" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm">Unlock</button>
+            <div id="counter-lock" class="apple-card max-w-sm mx-auto p-8 text-center my-10 space-y-4">
+                <div class="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto text-lg">
+                    <i class="fa-solid fa-lock"></i>
+                </div>
+                <div>
+                    <h2 class="text-lg font-bold">Counter Live</h2>
+                    <p class="text-xs text-[#6E6E73] mt-0.5">Enter Staff PIN to manage orders &amp; printers</p>
+                </div>
+                <div class="flex gap-2">
+                    <input type="password" id="counter-pin" placeholder="PIN" onkeydown="if(event.key==='Enter') unlockRole('counter')" class="w-full px-4 py-2.5 text-center font-semibold rounded-xl bg-[#F5F5F7] border border-black/10 focus:outline-none">
+                    <button type="button" onclick="unlockRole('counter')" class="px-5 py-2.5 rounded-xl bg-[#1D1D1F] text-white font-semibold text-xs">Unlock</button>
                 </div>
             </div>
 
             <div id="counter-content" class="hidden space-y-5">
-                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                <div class="apple-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Live Counter Order Queue</h2>
-                        <p class="text-xs text-slate-500">Auto-refreshes every 2 seconds with audio chime.</p>
+                        <h2 class="text-lg font-bold">Counter Order Queue</h2>
+                        <p class="text-xs text-[#6E6E73]">Verify JazzCash TIDs, send ETA replies &amp; print receipts.</p>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <button onclick="toggleSound()" id="sound-btn" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                            <i class="fa-solid fa-volume-high mr-1"></i> Chime ON
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="connectBluetoothPrinter()" id="bt-print-btn" class="px-3 py-2 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-700">
+                            <i class="fa-brands fa-bluetooth-b mr-1"></i>BT Printer
                         </button>
-                        <button onclick="setCounterFilter('active')" id="tab-active" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white">Active</button>
-                        <button onclick="setCounterFilter('completed')" id="tab-completed" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">History</button>
+                        <button type="button" onclick="toggleSound()" id="sound-btn" class="px-3 py-2 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-800">
+                            <i class="fa-solid fa-volume-high mr-1"></i>Chime On
+                        </button>
+                        <button type="button" onclick="toggleAutoPrint()" id="autoprint-btn" class="px-3 py-2 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-800">
+                            <i class="fa-solid fa-print mr-1"></i>Auto-Print On
+                        </button>
+                        <div class="seg-pill flex gap-1">
+                            <button type="button" onclick="setCounterFilter('active')" id="tab-active" class="seg-btn-active px-3 py-1.5 rounded-[9px] text-xs font-semibold">Active</button>
+                            <button type="button" onclick="setCounterFilter('completed')" id="tab-completed" class="px-3 py-1.5 rounded-[9px] text-xs font-medium text-[#6E6E73]">History</button>
+                        </div>
                     </div>
                 </div>
                 <div id="counter-orders-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
             </div>
         </section>
 
-        <!-- VIEW 3: DHABA ADMIN & TRANSPARENT LEDGER -->
+        <!-- ==================== VIEW 3: DHABA ADMIN ==================== -->
         <section id="view-admin" class="hidden space-y-6">
-            <div id="admin-lock" class="max-w-md mx-auto bg-white rounded-2xl p-8 border border-slate-200 shadow-lg text-center my-8">
-                <h2 class="text-xl font-extrabold text-slate-900">Dhaba Admin & Sales Ledger</h2>
-                <p class="text-xs text-slate-500 mt-1 mb-5">Enter Admin PIN</p>
-                <div class="flex gap-2 max-w-xs mx-auto">
-                    <input type="password" id="admin-pin" placeholder="PIN" onkeydown="if(event.key==='Enter') unlockRole('admin')" class="w-full px-4 py-2.5 text-center font-bold rounded-xl border border-slate-300">
-                    <button onclick="unlockRole('admin')" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm">Unlock</button>
+            <div id="admin-lock" class="apple-card max-w-sm mx-auto p-8 text-center my-10 space-y-4">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto text-lg">
+                    <i class="fa-solid fa-chart-line"></i>
+                </div>
+                <div>
+                    <h2 class="text-lg font-bold">Dhaba Admin</h2>
+                    <p class="text-xs text-[#6E6E73] mt-0.5">Enter Admin PIN for revenue &amp; menu</p>
+                </div>
+                <div class="flex gap-2">
+                    <div class="w-full space-y-2"><input type="password" id="admin-pin" placeholder="Admin Password" onkeydown="if(event.key==='Enter') unlockRole('admin')" class="w-full px-4 py-2.5 text-center font-semibold rounded-xl bg-[#F5F5F7] border border-black/10 focus:outline-none"><input type="text" id="admin-otp" maxlength="6" placeholder="2FA Code (if enabled)" onkeydown="if(event.key==='Enter') unlockRole('admin')" class="w-full px-4 py-2 text-center text-xs font-mono rounded-xl bg-[#F5F5F7] border border-black/10 focus:outline-none"></div>
+                    <button type="button" onclick="unlockRole('admin')" class="px-5 py-2.5 rounded-xl bg-[#1D1D1F] text-white font-semibold text-xs">Unlock</button>
                 </div>
             </div>
 
             <div id="admin-content" class="hidden space-y-6">
-                <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="apple-card p-5 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-xl font-extrabold text-slate-900">Transparent Sales & Menu Control</h2>
-                        <p class="text-xs text-slate-500">Exact item-by-item quantity sold & verified rupee revenue.</p>
+                        <h2 class="text-lg font-bold">Daily Inventory &amp; Finance Dashboard</h2>
+                        <p class="text-xs text-[#6E6E73]">Exact Roti/Salan plate counts, Cash vs JazzCash, and Net Profit (<span id="ledger-period-label" class="font-semibold text-[#1D1D1F]">Today</span>).</p>
                     </div>
-                    <a href="/api/admin/export_csv" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
-                        <i class="fa-solid fa-file-csv mr-1"></i> Export CSV Ledger
-                    </a>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                        <div class="text-xs font-bold uppercase text-slate-400">Collected Revenue (Paid)</div>
-                        <div class="text-3xl font-black text-emerald-600 mt-1">Rs. <span id="kpi-rev">0</span></div>
-                    </div>
-                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                        <div class="text-xs font-bold uppercase text-slate-400">Completed Orders</div>
-                        <div class="text-3xl font-black text-slate-900 mt-1" id="kpi-comp">0</div>
-                    </div>
-                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                        <div class="text-xs font-bold uppercase text-slate-400">Cancelled Orders</div>
-                        <div class="text-3xl font-black text-rose-600 mt-1" id="kpi-canc">0</div>
+                    <div class="flex items-center gap-2">
+                        <div class="seg-pill flex gap-1">
+                            <button type="button" id="period-today-btn" onclick="setLedgerPeriod('today')" class="seg-btn-active px-3.5 py-1.5 rounded-[9px] text-xs font-semibold">Today</button>
+                            <button type="button" id="period-all-btn" onclick="setLedgerPeriod('all')" class="px-3.5 py-1.5 rounded-[9px] text-xs font-medium text-[#6E6E73]">All-Time</button>
+                        </div>
+                        <a href="/api/admin/export_csv" class="px-4 py-2 rounded-full text-xs font-semibold bg-emerald-600 text-white">
+                            <i class="fa-solid fa-arrow-down-to-bracket mr-1"></i> CSV
+                        </a>
                     </div>
                 </div>
 
-                <!-- Item-Wise Transparency Table -->
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                    <div class="p-4 border-b border-slate-100 font-extrabold text-slate-900">Exact Quantity Sold Per Item (Completed Orders)</div>
+                <!-- Clean 5-Card Finance Summary -->
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div class="apple-card p-4">
+                        <div class="text-[11px] font-medium text-[#6E6E73]">Total Sales</div>
+                        <div class="text-xl font-bold text-emerald-600 mt-1">Rs. <span id="kpi-rev">0</span></div>
+                        <div class="text-[10px] text-[#6E6E73] mt-0.5"><span id="kpi-comp">0</span> orders done</div>
+                    </div>
+                    <div class="apple-card p-4">
+                        <div class="text-[11px] font-medium text-[#6E6E73]">Cash Drawer</div>
+                        <div class="text-xl font-bold mt-1">Rs. <span id="kpi-cash-rev">0</span></div>
+                        <div class="text-[10px] text-[#6E6E73] mt-0.5">Physical cash</div>
+                    </div>
+                    <div class="apple-card p-4">
+                        <div class="text-[11px] font-medium text-[#6E6E73]">JazzCash</div>
+                        <div class="text-xl font-bold text-rose-600 mt-1">Rs. <span id="kpi-jc-rev">0</span></div>
+                        <div class="text-[10px] text-[#6E6E73] mt-0.5">Verified digital</div>
+                    </div>
+                    <div class="apple-card p-4">
+                        <div class="text-[11px] font-medium text-[#6E6E73]">Expenses (Kharcha)</div>
+                        <div class="text-xl font-bold text-amber-600 mt-1">Rs. <span id="kpi-exp">0</span></div>
+                        <div class="text-[10px] text-[#6E6E73] mt-0.5"><span id="kpi-canc">0</span> cancelled</div>
+                    </div>
+                    <div class="apple-card p-4 bg-[#1D1D1F] text-white col-span-2 sm:col-span-1">
+                        <div class="text-[11px] font-medium text-white/70">Net Profit</div>
+                        <div class="text-xl font-extrabold text-emerald-400 mt-1">Rs. <span id="kpi-profit">0</span></div>
+                        <div class="text-[10px] text-white/60 mt-0.5">Sales − Kharcha</div>
+                    </div>
+                </div>
+
+                <!-- Item-by-Item Daily Sales & Live Stock Counter -->
+                <div class="apple-card overflow-hidden">
+                    <div class="p-4 border-b border-black/8 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-bold text-sm">Item-by-Item Sales &amp; Live Stock</h3>
+                            <p class="text-[11px] text-[#6E6E73]">Set Stock Qty (e.g. 200 Rotis, 40 Salan plates) to auto-deduct on every order, or leave blank for unlimited.</p>
+                        </div>
+                    </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse text-sm">
+                        <table class="w-full text-left border-collapse text-xs sm:text-sm">
                             <thead>
-                                <tr class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+                                <tr class="bg-[#F5F5F7] text-[#6E6E73] text-[11px] uppercase">
                                     <th class="py-3 px-4">Item Name</th>
-                                    <th class="py-3 px-4">Category</th>
-                                    <th class="py-3 px-4 text-right">Current Price</th>
-                                    <th class="py-3 px-4 text-right">Total Qty Sold</th>
-                                    <th class="py-3 px-4 text-right">Total Revenue (Rs.)</th>
+                                    <th class="py-3 px-4 text-right">Sold</th>
+                                    <th class="py-3 px-4 text-right">In Kitchen</th>
+                                    <th class="py-3 px-4 text-right">Revenue</th>
+                                    <th class="py-3 px-4 text-right">Remaining Stock</th>
                                 </tr>
                             </thead>
-                            <tbody id="admin-ledger-body" class="divide-y divide-slate-100"></tbody>
+                            <tbody id="admin-ledger-body" class="divide-y divide-black/5"></tbody>
                         </table>
                     </div>
                 </div>
 
-                <!-- Menu & Price Editor -->
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-                    <h3 class="font-extrabold text-slate-900">Live Menu & Price Manager</h3>
-                    <form onsubmit="addMenuItem(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                        <input type="text" id="new-name" placeholder="Item Name" required class="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
-                        <select id="new-cat" class="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
-                            <option value="Chai & Beverages">Chai & Beverages</option>
-                            <option value="Paratha & Nashta">Paratha & Nashta</option>
-                            <option value="Snacks & Fast Food">Snacks & Fast Food</option>
+                <!-- Daily Kitchen Expense (Kharcha) Logger -->
+                <div class="apple-card p-5 space-y-4">
+                    <div>
+                        <h3 class="font-bold text-sm">Daily Kitchen Expenses (Kharcha)</h3>
+                        <p class="text-xs text-[#6E6E73]">Record daily milk, atta, chicken, vegetables, or gas expenses to calculate exact profit.</p>
+                    </div>
+                    <form onsubmit="addDailyExpense(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 bg-[#F5F5F7] p-3.5 rounded-2xl">
+                        <input type="text" id="exp-title" placeholder="e.g. Atta 20kg / Doodh 15L" required class="px-3 py-2 text-xs rounded-xl bg-white border border-black/10">
+                        <select id="exp-cat" class="px-3 py-2 text-xs rounded-xl bg-white border border-black/10">
+                            <option value="Ration & Sabzi">Ration &amp; Sabzi</option>
+                            <option value="Chicken & Meat">Chicken &amp; Meat</option>
+                            <option value="Milk & Chai">Milk &amp; Chai</option>
+                            <option value="Gas & Utilities">Gas &amp; Utilities</option>
+                            <option value="Staff & Misc">Staff &amp; Misc</option>
+                        </select>
+                        <input type="number" id="exp-amount" placeholder="Cost (Rs.)" min="1" required class="px-3 py-2 text-xs rounded-xl bg-white border border-black/10">
+                        <button type="submit" class="py-2 px-4 rounded-xl bg-[#1D1D1F] text-white font-semibold text-xs">+ Log Expense</button>
+                    </form>
+                    <div id="admin-expenses-list" class="space-y-2 text-xs"></div>
+                </div>
+
+                <!-- Menu & Price Manager -->
+                <div class="apple-card p-5 space-y-4">
+                    <h3 class="font-bold text-sm">Menu &amp; Price Manager</h3>
+                    <form onsubmit="addMenuItem(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 bg-[#F5F5F7] p-3.5 rounded-2xl">
+                        <input type="text" id="new-name" placeholder="Item Name (e.g. Tandoori Roti)" required class="px-3 py-2 text-xs rounded-xl bg-white border border-black/10">
+                        <select id="new-cat" class="px-3 py-2 text-xs rounded-xl bg-white border border-black/10">
+                            <option value="Chai & Beverages">Chai &amp; Beverages</option>
+                            <option value="Paratha & Nashta">Paratha &amp; Nashta</option>
+                            <option value="Snacks & Fast Food">Snacks &amp; Fast Food</option>
                             <option value="Desi Meals">Desi Meals</option>
                         </select>
-                        <input type="number" id="new-price" placeholder="Price (Rs.)" min="1" required class="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
-                        <button type="submit" class="py-2 px-4 rounded-lg bg-amber-600 text-white font-bold text-sm">+ Add Item</button>
+                        <input type="number" id="new-price" placeholder="Price (Rs.)" min="1" required class="px-3 py-2 text-xs rounded-xl bg-white border border-black/10">
+                        <button type="submit" class="py-2 px-4 rounded-xl bg-[#1D1D1F] text-white font-semibold text-xs">+ Add Item</button>
                     </form>
                     <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse text-sm">
+                        <table class="w-full text-left border-collapse text-xs sm:text-sm">
                             <thead>
-                                <tr class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+                                <tr class="bg-[#F5F5F7] text-[#6E6E73] text-[11px] uppercase">
                                     <th class="py-3 px-4">Item</th>
                                     <th class="py-3 px-4">Category</th>
-                                    <th class="py-3 px-4">Price (Rs.)</th>
-                                    <th class="py-3 px-4">Stock</th>
-                                    <th class="py-3 px-4 text-right">Delete</th>
+                                    <th class="py-3 px-4">Price</th>
+                                    <th class="py-3 px-4">Status</th>
+                                    <th class="py-3 px-4 text-right">Action</th>
                                 </tr>
                             </thead>
-                            <tbody id="admin-menu-body" class="divide-y divide-slate-100"></tbody>
+                            <tbody id="admin-menu-body" class="divide-y divide-black/5"></tbody>
                         </table>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- VIEW 4: OWNER MASTER CONTROL & SIGNED QR GENERATOR -->
+        <!-- ==================== VIEW 4: OWNER & SAAS SECURITY ==================== -->
         <section id="view-owner" class="hidden space-y-6">
-            <div id="owner-lock" class="max-w-md mx-auto bg-white rounded-2xl p-8 border border-slate-200 shadow-lg text-center my-8">
-                <h2 class="text-xl font-extrabold text-slate-900">Technical Owner Control</h2>
-                <p class="text-xs text-slate-500 mt-1 mb-5">Enter Master Owner PIN</p>
-                <div class="flex gap-2 max-w-xs mx-auto">
-                    <input type="password" id="owner-pin" placeholder="Owner PIN" onkeydown="if(event.key==='Enter') unlockRole('owner')" class="w-full px-4 py-2.5 text-center font-bold rounded-xl border border-slate-300">
-                    <button onclick="unlockRole('owner')" class="px-5 py-2.5 rounded-xl bg-amber-600 text-white font-bold text-sm">Access</button>
+            <div id="owner-lock" class="apple-card max-w-sm mx-auto p-8 text-center my-10 space-y-4">
+                <div class="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center mx-auto text-lg">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <div>
+                    <h2 class="text-lg font-bold">Owner &amp; SaaS Control</h2>
+                    <p class="text-xs text-[#6E6E73] mt-0.5">Enter Master Owner PIN</p>
+                </div>
+                <div class="flex gap-2">
+                    <div class="w-full space-y-2"><input type="password" id="owner-pin" placeholder="Owner Password" onkeydown="if(event.key==='Enter') unlockRole('owner')" class="w-full px-4 py-2.5 text-center font-semibold rounded-xl bg-[#F5F5F7] border border-black/10 focus:outline-none"><input type="text" id="owner-otp" maxlength="6" placeholder="2FA Code (if enabled)" onkeydown="if(event.key==='Enter') unlockRole('owner')" class="w-full px-4 py-2 text-center text-xs font-mono rounded-xl bg-[#F5F5F7] border border-black/10 focus:outline-none"></div>
+                    <button type="button" onclick="unlockRole('owner')" class="px-5 py-2.5 rounded-xl bg-[#1D1D1F] text-white font-semibold text-xs">Access</button>
                 </div>
             </div>
 
             <div id="owner-content" class="hidden space-y-6">
-                <div class="bg-slate-900 text-white rounded-2xl p-6 shadow-lg flex flex-wrap items-center justify-between gap-4">
+                <div class="apple-card p-5 flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h2 class="text-xl font-extrabold">Master System Settings & Signed Table QRs</h2>
-                        <p class="text-xs text-slate-400">Every QR includes an HMAC cryptographic signature so students cannot spoof table URLs.</p>
+                        <h2 class="text-lg font-bold">Multi-Dhaba SaaS &amp; Campus Security</h2>
+                        <p class="text-xs text-[#6E6E73]">Configure Dhaba branding, Campus Geofence, LAN Failover, JazzCash &amp; Bans.</p>
                     </div>
-                    <button onclick="lockSystem()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 border border-slate-700">Lock All Panels</button>
+                    <button type="button" onclick="lockSystem()" class="px-4 py-2 rounded-full text-xs font-semibold bg-[#F5F5F7]">Lock All Panels</button>
                 </div>
 
-                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Dhaba Display Name</label>
-                        <input type="text" id="set-name" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                <!-- General & JazzCash Settings -->
+                <div class="apple-card p-5 space-y-4">
+                    <h3 class="font-bold text-sm">1. Dhaba Branding, Tables &amp; JazzCash Account</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-[#6E6E73] mb-1">Dhaba Name</label>
+                            <input type="text" id="set-name" class="w-full px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-[#6E6E73] mb-1">Campus Name</label>
+                            <input type="text" id="set-campus" class="w-full px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-[#6E6E73] mb-1">Table Count</label>
+                            <input type="number" id="set-tables" min="1" max="60" class="w-full px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-[#6E6E73] mb-1">JazzCash Number</label>
+                            <input type="text" id="set-jc-num" class="w-full px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-[#6E6E73] mb-1">JazzCash Title</label>
+                            <input type="text" id="set-jc-title" class="w-full px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        </div>
                     </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Total Tables</label>
-                        <input type="number" id="set-tables" min="1" max="50" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+
+                    <h3 class="font-bold text-sm pt-2">2. Campus Geofence &amp; Solar/LAN Backup Server</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-[#6E6E73] mb-1">Campus Latitude</label>
+                            <input type="text" id="set-lat" class="w-full px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-[#6E6E73] mb-1">Campus Longitude</label>
+                            <input type="text" id="set-lon" class="w-full px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-[#6E6E73] mb-1">Radius (Meters)</label>
+                            <input type="number" id="set-rad" min="100" max="10000" class="w-full px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-[#6E6E73] mb-1">LAN Backup URL</label>
+                            <input type="text" id="set-lan-url" placeholder="http://192.168.1.50:5000" class="w-full px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        </div>
+                        <div class="flex items-end gap-2">
+                            <button type="button" id="toggle-geo-btn" onclick="toggleGeofence()" class="flex-1 py-2 px-3 rounded-xl bg-[#F5F5F7] text-xs font-semibold">Geofence: OFF</button>
+                        </div>
                     </div>
-                    <div class="flex items-end gap-2">
-                        <button onclick="saveOwnerSettings()" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 text-white text-xs font-bold">Save Settings</button>
-                        <button id="toggle-open-btn" onclick="toggleDhabaStatus()" class="py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold">OPEN</button>
+
+                    <div class="flex flex-wrap items-center gap-2 pt-2">
+                        <button type="button" onclick="useCurrentCampusCoords()" class="px-4 py-2 rounded-full bg-[#F5F5F7] text-xs font-semibold">
+                            <i class="fa-solid fa-location-crosshairs mr-1"></i>Use My Current GPS as Campus
+                        </button>
+                        <button type="button" onclick="saveOwnerSettings()" class="px-5 py-2 rounded-full bg-[#1D1D1F] text-white text-xs font-semibold">Save All Settings</button>
+                        <button type="button" id="toggle-open-btn" onclick="toggleDhabaStatus()" class="px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-semibold">Dhaba Open</button>
                     </div>
                 </div>
 
-                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-4">
-                        <h3 class="font-extrabold text-slate-900">Printable Signed Table QR Cards</h3>
-                        <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">
-                            <i class="fa-solid fa-print mr-1"></i> Print All QR Cards
+                <!-- Encrypted Vault: PBKDF2 Password Change & Authenticator 2FA -->
+                <div class="apple-card p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-bold text-sm">3. Encrypted Database Vault &amp; 2FA Authenticator</h3>
+                            <p class="text-xs text-[#6E6E73]">Passwords are PBKDF2-SHA256 hashed; JazzCash &amp; student phones are encrypted inside SQLite.</p>
+                        </div>
+                        <button type="button" id="toggle-2fa-btn" onclick="toggleTotp2FA()" class="px-4 py-2 rounded-full bg-indigo-600 text-white text-xs font-semibold">2FA: OFF</button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                        <input type="password" id="new-counter-pin" placeholder="New Counter Password" class="px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        <input type="password" id="new-admin-pin" placeholder="New Admin Password" class="px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        <input type="password" id="new-owner-pin" placeholder="New Owner Password" class="px-3 py-2 text-xs rounded-xl bg-[#F5F5F7] border border-black/10">
+                        <input type="text" id="new-faculty-key" placeholder="New Faculty VIP Key" class="px-3 py-2 text-xs rounded-xl bg-amber-50 border border-amber-300">
+                        <button type="button" onclick="updateVaultPasswords()" class="py-2 px-4 rounded-xl bg-[#1D1D1F] text-white text-xs font-semibold">Update Encrypted Passwords</button>
+                    </div>
+                    <div class="bg-[#F5F5F7] rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="text-xs space-y-1">
+                            <div class="font-bold">Google / Microsoft Authenticator Setup Key (TOTP)</div>
+                            <div class="text-[#6E6E73]">Scan or enter this secret in your phone Authenticator app before turning 2FA ON:</div>
+                            <div id="totp-secret-text" class="font-mono font-bold text-indigo-700 select-all">Loading...</div>
+                        </div>
+                        <button type="button" onclick="rotateTotpSecret()" class="px-3.5 py-2 rounded-xl bg-white border border-black/10 text-xs font-semibold shrink-0">Rotate 2FA Key</button>
+                    </div>
+                </div>
+
+                <!-- Anti-Fake Shield & Permanent Hardware Bans -->
+                <div class="apple-card p-5 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="font-bold text-sm">Permanent Mobile Ban Shield &amp; Security Log</h3>
+                            <p class="text-xs text-[#6E6E73]">Blocks pranksters by Hardware Fingerprint + Persistent ID + IP address.</p>
+                        </div>
+                        <button type="button" onclick="unbanAllDevices()" class="px-3.5 py-1.5 rounded-full bg-rose-500/10 text-rose-600 text-xs font-semibold">Unban All</button>
+                    </div>
+                    <div class="grid md:grid-cols-2 gap-4 text-xs">
+                        <div class="bg-[#F5F5F7] rounded-2xl p-3.5">
+                            <div class="font-semibold mb-2">Permanently Banned Devices (<span id="ban-count">0</span>)</div>
+                            <div id="banned-list" class="space-y-1.5 max-h-40 overflow-y-auto font-mono text-[11px] text-[#6E6E73]"></div>
+                        </div>
+                        <div class="bg-[#F5F5F7] rounded-2xl p-3.5">
+                            <div class="font-semibold mb-2">Blocked Attempts</div>
+                            <div id="blocked-log-list" class="space-y-1.5 max-h-40 overflow-y-auto font-mono text-[11px] text-[#6E6E73]"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Printable QR Cards -->
+                <div class="apple-card p-5 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-bold text-sm">Signed Table &amp; Girls Hostel QR Cards</h3>
+                        <button type="button" onclick="window.print()" class="px-4 py-2 rounded-full bg-[#1D1D1F] text-white text-xs font-semibold">
+                            <i class="fa-solid fa-print mr-1"></i> Print Cards
                         </button>
                     </div>
                     <div id="qr-print-area" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
@@ -310,154 +584,436 @@
         </section>
     </main>
 
+    <!-- Mobile Sticky Checkout Bar (Visible only on phones when cart > 0) -->
+    <div id="mobile-sticky-checkout" class="hidden lg:hidden fixed bottom-0 left-0 right-0 z-30 glass-bar px-4 py-3 flex items-center justify-between">
+        <div>
+            <div class="text-[10px] font-semibold text-[#6E6E73] uppercase">Total Bill</div>
+            <div class="text-base font-extrabold">Rs. <span id="mobile-sticky-total">0</span></div>
+        </div>
+        <button type="button" onclick="document.getElementById('cart-panel').scrollIntoView({behavior:'smooth'})" class="px-5 py-2.5 rounded-full bg-[#1D1D1F] text-white text-xs font-bold">
+            Review &amp; Order <i class="fa-solid fa-chevron-up ml-1"></i>
+        </button>
+    </div>
+
+    <footer class="py-6 text-center text-xs text-[#6E6E73]">
+        Software Developed by <strong class="text-[#1D1D1F]">Konta Brothers</strong> • Dhaba OS Commercial Edition
+    </footer>
+
     <script>
-        const TABLE_NUM = {{ table }};
-        const TABLE_SIG = "{{ sig }}";
+        const TABLE_NUM = {{ table | default(1) }};
+        const TABLE_SIG = "{{ sig | default('') }}";
+        const CSRF_TOKEN = "{{ csrf_token | default('') }}";
+
+        // Register Offline Service Worker for Power/Solar/Internet Outage Failover
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("/sw.js").catch(() => {});
+        }
+
+        // Persistent Device ID + Hardware Canvas Fingerprint (survives incognito & cookie clears)
+        let DEVICE_ID = "";
+        try {
+            DEVICE_ID = localStorage.getItem("dhaba_dev_id") || "";
+            if (!DEVICE_ID) {
+                DEVICE_ID = "dev_" + Math.random().toString(36).slice(2, 11);
+                localStorage.setItem("dhaba_dev_id", DEVICE_ID);
+            }
+        } catch (e) {}
+
+        function computeHardwareHash() {
+            try {
+                const canvas = document.createElement("canvas");
+                const ctx = canvas.getContext("2d");
+                ctx.textBaseline = "top";
+                ctx.font = "14px Arial";
+                ctx.fillText("KontaBrothers-DhabaOS-HW", 2, 2);
+                const sig = [
+                    canvas.toDataURL().slice(-40),
+                    screen.width + "x" + screen.height + "x" + screen.colorDepth,
+                    navigator.hardwareConcurrency || 0,
+                    navigator.language || "",
+                    Intl.DateTimeFormat().resolvedOptions().timeZone || ""
+                ].join("|");
+                let h = 2166136261;
+                for (let i = 0; i < sig.length; i++) {
+                    h ^= sig.charCodeAt(i);
+                    h = Math.imul(h, 16777619);
+                }
+                return "hw_" + (h >>> 0).toString(16);
+            } catch (e) {
+                return "hw_fallback";
+            }
+        }
+        const HW_HASH = computeHardwareHash();
+
         let state = {
+            version: 0,
             menu: [],
             cart: {},
-            category: 'All',
-            settings: { dhabaName: 'Dhaba 1 FAST NUCES CFD', isOpen: true, tableCount: 12 },
+            category: "All",
+            orderMode: TABLE_NUM === 99 ? "hostel" : "dine_in",
+            paymentMethod: "CASH",
+            trackedCodes: [],
+            offlineQueue: [],
+            settings: {
+                dhabaName: "Dhaba 1 FAST NUCES CFD",
+                campusName: "FAST NUCES Chiniot-Faisalabad",
+                isOpen: true,
+                tableCount: 12,
+                jazzcashNumber: "0300-0000000",
+                jazzcashTitle: "Dhaba 1 FAST CFD",
+                geofenceEnabled: false,
+                campusLat: 31.6015,
+                campusLon: 73.0358,
+                campusRadiusM: 1200,
+                lanBackupUrl: ""
+            },
             roles: { counter: false, admin: false, owner: false },
-            counterFilter: 'active',
+            counterFilter: "active",
+            ledgerPeriod: "today",
             soundOn: true,
+            autoPrint: true,
+            btCharacteristic: null,
+            cachedOrders: [],
+            orderSnapshots: {},
             lastOrderId: 0
         };
 
+        try {
+            state.trackedCodes = JSON.parse(localStorage.getItem("dhaba_tracked_codes") || "[]");
+            state.offlineQueue = JSON.parse(localStorage.getItem("dhaba_offline_queue") || "[]");
+        } catch (e) {}
+
+        function esc(str) {
+            return String(str == null ? "" : str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        function apiPost(url, payload) {
+            return fetch(url, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-Token": CSRF_TOKEN
+                },
+                body: JSON.stringify(payload || {})
+            });
+        }
+
         function toast(msg, ok = true) {
-            const c = document.getElementById('toast-container');
-            const el = document.createElement('div');
-            el.className = `px-4 py-3 rounded-xl shadow-xl text-xs font-bold text-white ${ok ? 'bg-slate-900 border border-emerald-500' : 'bg-rose-900 border border-rose-500'}`;
+            const c = document.getElementById("toast-container");
+            if (!c) return;
+            const el = document.createElement("div");
+            el.className = "px-4 py-3 rounded-2xl shadow-lg text-xs font-semibold backdrop-blur-md " +
+                (ok ? "bg-[#1D1D1F]/95 text-white" : "bg-rose-600/95 text-white");
             el.textContent = msg;
             c.appendChild(el);
             setTimeout(() => el.remove(), 3200);
         }
 
-        function chime() {
-            if (!state.soundOn || typeof Tone === 'undefined') return;
+        function updateFailoverBanner(offline) {
+            const banner = document.getElementById("failover-banner");
+            const dot = document.getElementById("sync-dot");
+            const lbl = document.getElementById("sync-label");
+            if (offline || state.offlineQueue.length > 0) {
+                banner.classList.remove("hidden");
+                document.getElementById("failover-text").textContent = offline
+                    ? "Power/Internet Failover Active: Menu cached offline. " + state.offlineQueue.length + " order(s) queued to sync."
+                    : state.offlineQueue.length + " offline order(s) ready to sync!";
+                dot.className = "w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping";
+                lbl.textContent = offline ? "Offline Backup" : "Syncing";
+            } else {
+                banner.classList.add("hidden");
+                dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500";
+                lbl.textContent = "Live Sync";
+            }
+        }
+
+        function playBeep(isVip = false) {
+            if (!state.soundOn) return;
             try {
-                Tone.start();
-                const synth = new Tone.Synth().toDestination();
-                const now = Tone.now();
-                synth.triggerAttackRelease('C5', '8n', now);
-                synth.triggerAttackRelease('E5', '8n', now + 0.15);
-                synth.triggerAttackRelease('G5', '4n', now + 0.30);
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                osc.type = isVip ? "triangle" : "sine";
+                osc.frequency.setValueAtTime(isVip ? 1046.5 : 880, ctx.currentTime);
+                if (isVip) {
+                    osc.frequency.setValueAtTime(1318.5, ctx.currentTime + 0.16);
+                    osc.frequency.setValueAtTime(1568.0, ctx.currentTime + 0.32);
+                }
+                osc.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + (isVip ? 0.5 : 0.18));
             } catch (e) {}
         }
 
         function toggleSound() {
             state.soundOn = !state.soundOn;
-            document.getElementById('sound-btn').innerHTML = state.soundOn
-                ? '<i class="fa-solid fa-volume-high mr-1"></i> Chime ON'
-                : '<i class="fa-solid fa-volume-xmark mr-1"></i> Chime OFF';
-            if (state.soundOn) chime();
+            document.getElementById("sound-btn").innerHTML = state.soundOn
+                ? '<i class="fa-solid fa-volume-high mr-1"></i>Chime On'
+                : '<i class="fa-solid fa-volume-xmark mr-1"></i>Chime Off';
+            if (state.soundOn) playBeep();
+        }
+
+        function toggleAutoPrint() {
+            state.autoPrint = !state.autoPrint;
+            const btn = document.getElementById("autoprint-btn");
+            btn.className = state.autoPrint
+                ? "px-3 py-2 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-800"
+                : "px-3 py-2 rounded-full text-xs font-semibold bg-black/10 text-[#6E6E73]";
+            btn.innerHTML = state.autoPrint
+                ? '<i class="fa-solid fa-print mr-1"></i>Auto-Print On'
+                : '<i class="fa-solid fa-print mr-1"></i>Auto-Print Off';
+            toast(state.autoPrint ? "Auto-Print enabled" : "Auto-Print paused");
+        }
+
+        // Web Bluetooth ESC/POS Printer Connector (for Android/Chrome Counter Mobile)
+        async function connectBluetoothPrinter() {
+            if (!navigator.bluetooth) {
+                toast("Use Chrome on Android/Desktop for direct Bluetooth POS printing, or use USB Auto-Print.", false);
+                return;
+            }
+            try {
+                const device = await navigator.bluetooth.requestDevice({
+                    acceptAllDevices: true,
+                    optionalServices: ["000018f0-0000-1000-8000-00805f9b34fb"]
+                });
+                const server = await device.gatt.connect();
+                const service = await server.getPrimaryService("000018f0-0000-1000-8000-00805f9b34fb");
+                state.btCharacteristic = await service.getCharacteristic("00002af1-0000-1000-8000-00805f9b34fb");
+                document.getElementById("bt-print-btn").className = "px-3 py-2 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-800";
+                toast("Bluetooth POS Printer Connected!");
+            } catch (e) {
+                toast("Bluetooth printer not connected", false);
+            }
+        }
+
+        async function sendEscPosBluetooth(o) {
+            if (!state.btCharacteristic) return false;
+            try {
+                const enc = new TextEncoder();
+                const loc = Number(o.table_num) === 99 ? ("GIRLS HOSTEL: " + (o.delivery_note || "Gate")) : ("TABLE #" + o.table_num);
+                const lines = [
+                    "\x1B\x40",
+                    state.settings.dhabaName + "\n",
+                    "Konta Brothers POS\n",
+                    "--------------------------------\n",
+                    "ORDER: " + o.order_code + "\n",
+                    loc + "\n",
+                    "PAY: " + o.payment_method + (o.jazzcash_tid ? " (" + o.jazzcash_tid + ")" : "") + "\n",
+                    "--------------------------------\n",
+                    ...(o.items || []).map(i => i.qty + "x " + i.name + "  Rs." + (i.qty * i.price) + "\n"),
+                    "--------------------------------\n",
+                    "TOTAL: Rs. " + o.total_amount + "\n\n\n"
+                ];
+                await state.btCharacteristic.writeValue(enc.encode(lines.join("")));
+                return true;
+            } catch (e) {
+                return false;
+            }
         }
 
         function switchRole(role) {
-            ['student', 'counter', 'admin', 'owner'].forEach(r => {
-                document.getElementById(`view-${r}`).classList.toggle('hidden', r !== role);
-                document.getElementById(`nav-${r}`).className = r === role
-                    ? 'role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-amber-500 text-slate-950 shadow-sm'
-                    : 'role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-300 hover:bg-slate-800';
+            ["student", "counter", "admin", "owner"].forEach(r => {
+                document.getElementById("view-" + r).classList.toggle("hidden", r !== role);
+                const btn = document.getElementById("nav-" + r);
+                btn.className = r === role
+                    ? "seg-btn-active flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-[9px] text-xs font-semibold transition"
+                    : "flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-[9px] text-xs font-medium text-[#6E6E73] transition";
             });
             refreshRoleViews();
         }
 
         async function unlockRole(role) {
-            const pin = document.getElementById(`${role}-pin`).value;
-            const res = await fetch('/api/unlock', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ role, pin })
-            });
+            const pin = (document.getElementById(role + "-pin").value || "").trim();
+            const otpEl = document.getElementById(role + "-otp");
+            const otp = otpEl ? (otpEl.value || "").trim() : "";
+            const res = await apiPost("/api/unlock", { role: role, pin: pin, otp: otp });
+            const data = await res.json();
             if (res.ok) {
                 state.roles[role] = true;
-                if (role === 'owner') { state.roles.admin = true; state.roles.counter = true; }
-                if (role === 'admin') { state.roles.counter = true; }
-                toast('Panel Unlocked');
+                if (role === "owner") { state.roles.admin = true; state.roles.counter = true; }
+                if (role === "admin") { state.roles.counter = true; }
+                toast("Unlocked");
                 refreshRoleViews();
             } else {
-                toast('Wrong PIN', false);
+                toast(data.error || "Incorrect PIN", false);
             }
         }
 
         async function lockSystem() {
-            await fetch('/api/lock', { method: 'POST' });
+            await apiPost("/api/lock", {});
             state.roles = { counter: false, admin: false, owner: false };
             refreshRoleViews();
-            toast('All panels locked');
+            toast("All panels locked");
         }
 
         function refreshRoleViews() {
-            ['counter', 'admin', 'owner'].forEach(r => {
-                const unlocked = state.roles[r];
-                document.getElementById(`${r}-lock`).classList.toggle('hidden', unlocked);
-                document.getElementById(`${r}-content`).classList.toggle('hidden', !unlocked);
+            ["counter", "admin", "owner"].forEach(r => {
+                const unlocked = !!state.roles[r];
+                document.getElementById(r + "-lock").classList.toggle("hidden", unlocked);
+                document.getElementById(r + "-content").classList.toggle("hidden", !unlocked);
             });
             if (state.roles.counter) fetchCounterOrders();
             if (state.roles.admin) fetchAdminLedger();
-            if (state.roles.owner) loadOwnerQRs();
+            if (state.roles.owner) { loadOwnerQRs(); loadSecurityFeed(); loadTotpInfo(); }
+        }
+
+        function setOrderMode(mode) {
+            state.orderMode = mode;
+            const isHostel = mode === "hostel";
+            const isFaculty = mode === "faculty";
+            const dineBtn = document.getElementById("mode-dine-btn");
+            const hostelBtn = document.getElementById("mode-hostel-btn");
+            const facBtn = document.getElementById("mode-faculty-btn");
+            const hBox = document.getElementById("hostel-details-box");
+            const fBox = document.getElementById("faculty-details-box");
+            const lbl = document.getElementById("cart-location-label");
+            if (!dineBtn) return;
+
+            if (TABLE_NUM === 99) {
+                mode = "hostel";
+                state.orderMode = "hostel";
+                const switcher = document.getElementById("order-mode-switcher");
+                if (switcher) switcher.classList.add("hidden");
+            }
+
+            dineBtn.className = mode === "dine_in" ? "seg-btn-active py-2 rounded-[9px] text-[11px] font-semibold" : "py-2 rounded-[9px] text-[11px] font-medium text-[#6E6E73]";
+            hostelBtn.className = isHostel ? "seg-btn-active py-2 rounded-[9px] text-[11px] font-semibold text-purple-700" : "py-2 rounded-[9px] text-[11px] font-medium text-[#6E6E73]";
+            facBtn.className = isFaculty ? "seg-btn-active py-2 rounded-[9px] text-[11px] font-bold text-amber-800" : "py-2 rounded-[9px] text-[11px] font-medium text-[#6E6E73]";
+
+            hBox.classList.toggle("hidden", !isHostel);
+            fBox.classList.toggle("hidden", !isFaculty);
+
+            if (isFaculty) {
+                try {
+                    const savedKey = localStorage.getItem("dhaba_faculty_key") || "";
+                    if (savedKey && !document.getElementById("faculty-key-input").value) {
+                        document.getElementById("faculty-key-input").value = savedKey;
+                    }
+                } catch (e) {}
+                lbl.innerHTML = '<span class="font-bold text-amber-800"><i class="fa-solid fa-crown mr-1"></i>Faculty VIP Priority</span>';
+            } else {
+                lbl.textContent = isHostel ? "Girls Hostel Delivery" : ("Dine-In • Table #" + TABLE_NUM);
+            }
+        }
+
+        function setPaymentMethod(method) {
+            state.paymentMethod = method;
+            const isJC = method === "JAZZCASH";
+            document.getElementById("pay-cash-btn").className = !isJC ? "seg-btn-active py-2 rounded-[9px] text-xs font-semibold" : "py-2 rounded-[9px] text-xs font-medium text-[#6E6E73]";
+            document.getElementById("pay-jc-btn").className = isJC ? "seg-btn-active py-2 rounded-[9px] text-xs font-semibold text-rose-700" : "py-2 rounded-[9px] text-xs font-medium text-[#6E6E73]";
+            document.getElementById("jazzcash-box").classList.toggle("hidden", !isJC);
+        }
+
+        function copyJazzCashNum() {
+            const num = state.settings.jazzcashNumber || "";
+            if (navigator.clipboard) navigator.clipboard.writeText(num);
+            toast("Copied: " + num);
         }
 
         async function bootstrap() {
-            const res = await fetch(`/api/bootstrap?table=${TABLE_NUM}`);
-            const data = await res.json();
-            state.menu = data.menu;
-            state.settings = data.settings;
-            state.roles = data.roles;
+            try {
+                const res = await fetch("/api/bootstrap?table=" + TABLE_NUM);
+                if (!res.ok) throw new Error("Offline");
+                const data = await res.json();
+                state.version = data.v || state.version;
+                state.menu = data.menu || [];
+                state.settings = data.settings || state.settings;
+                state.roles = data.roles || state.roles;
 
-            document.getElementById('header-dhaba-name').textContent = state.settings.dhabaName;
-            document.getElementById('set-name').value = state.settings.dhabaName;
-            document.getElementById('set-tables').value = state.settings.tableCount;
-            const pill = document.getElementById('dhaba-status-pill');
-            pill.textContent = state.settings.isOpen ? 'OPEN' : 'CLOSED';
+                try {
+                    localStorage.setItem("dhaba_cached_menu", JSON.stringify(state.menu));
+                    localStorage.setItem("dhaba_cached_settings", JSON.stringify(state.settings));
+                } catch (e) {}
+
+                updateFailoverBanner(false);
+                if (state.offlineQueue.length > 0) syncOfflineQueue();
+
+                applySettingsToUI();
+                renderMenu();
+                renderCart();
+                renderStudentProgress(data.tableOrders || []);
+                renderAdminMenu();
+                refreshRoleViews();
+            } catch (e) {
+                // Power / Internet Failover: Load cached menu from localStorage
+                try {
+                    state.menu = JSON.parse(localStorage.getItem("dhaba_cached_menu") || "[]");
+                    state.settings = JSON.parse(localStorage.getItem("dhaba_cached_settings") || JSON.stringify(state.settings));
+                } catch (err) {}
+                updateFailoverBanner(true);
+                applySettingsToUI();
+                renderMenu();
+                renderCart();
+            }
+        }
+
+        function applySettingsToUI() {
+            document.getElementById("header-dhaba-name").textContent = state.settings.dhabaName;
+            document.getElementById("set-name").value = state.settings.dhabaName;
+            document.getElementById("set-campus").value = state.settings.campusName || "";
+            document.getElementById("set-tables").value = state.settings.tableCount;
+            document.getElementById("set-jc-num").value = state.settings.jazzcashNumber || "";
+            document.getElementById("set-jc-title").value = state.settings.jazzcashTitle || "";
+            document.getElementById("set-lat").value = state.settings.campusLat || "";
+            document.getElementById("set-lon").value = state.settings.campusLon || "";
+            document.getElementById("set-rad").value = state.settings.campusRadiusM || 1200;
+            document.getElementById("set-lan-url").value = state.settings.lanBackupUrl || "";
+            document.getElementById("toggle-geo-btn").textContent = "Geofence: " + (state.settings.geofenceEnabled ? "ON" : "OFF");
+
+            if (document.getElementById("jc-display-num")) document.getElementById("jc-display-num").textContent = state.settings.jazzcashNumber;
+            if (document.getElementById("jc-display-title")) document.getElementById("jc-display-title").textContent = state.settings.jazzcashTitle;
+
+            const pill = document.getElementById("dhaba-status-pill");
+            pill.textContent = state.settings.isOpen ? "Open" : "Closed";
             pill.className = state.settings.isOpen
-                ? 'px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                : 'px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30';
-
-            renderMenu();
-            renderCart();
-            renderStudentProgress(data.tableOrders);
-            renderAdminMenu();
-            refreshRoleViews();
+                ? "px-2 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-emerald-500/15 text-emerald-700"
+                : "px-2 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-rose-500/15 text-rose-700";
         }
 
         function filterCategory(cat) {
             state.category = cat;
-            document.querySelectorAll('.cat-pill').forEach(b => {
-                const active = (b.textContent.trim() === cat) || (cat === 'All' && b.textContent.trim() === 'All Items');
+            document.querySelectorAll(".cat-pill").forEach(b => {
+                const active = (b.textContent.trim() === cat) || (cat === "All" && b.textContent.trim() === "All Items");
                 b.className = active
-                    ? 'cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white shadow-sm whitespace-nowrap'
-                    : 'cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap';
+                    ? "cat-pill px-4 py-2 rounded-full text-xs font-semibold bg-[#1D1D1F] text-white whitespace-nowrap"
+                    : "cat-pill px-4 py-2 rounded-full text-xs font-medium bg-white border border-black/10 whitespace-nowrap";
             });
             renderMenu();
         }
 
         function renderMenu() {
-            const grid = document.getElementById('student-menu-grid');
+            const grid = document.getElementById("student-menu-grid");
             if (!grid) return;
-            const list = state.category === 'All' ? state.menu : state.menu.filter(m => m.category === state.category);
+            const list = state.category === "All" ? state.menu : state.menu.filter(m => m.category === state.category);
             grid.innerHTML = list.map(m => {
                 const q = state.cart[m.id] || 0;
-                return `
-                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between ${m.available ? '' : 'opacity-55'}">
-                    <div>
-                        <span class="text-[10px] font-bold uppercase text-slate-400">${m.category}</span>
-                        <h4 class="font-extrabold text-slate-900 text-base">${m.name}</h4>
-                        <p class="text-xs text-slate-500 mt-1">${m.desc || ''}</p>
-                    </div>
-                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                        <div class="font-black text-base"><span class="text-xs text-amber-600">Rs.</span> ${m.price}</div>
-                        ${!m.available ? '<span class="text-xs font-bold text-rose-600">Sold Out</span>' :
-                          q === 0 ? `<button onclick="adjCart(${m.id}, 1)" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border border-amber-200 transition">+ Add</button>` :
-                          `<div class="flex items-center gap-2 bg-slate-900 text-white rounded-xl p-1">
-                             <button onclick="adjCart(${m.id}, -1)" class="w-7 h-7 rounded-lg bg-slate-800 font-bold">-</button>
-                             <span class="w-5 text-center text-xs font-extrabold">${q}</span>
-                             <button onclick="adjCart(${m.id}, 1)" class="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 font-bold">+</button>
-                           </div>`}
-                    </div>
-                </div>`;
-            }).join('');
+                const btnHtml = !m.available
+                    ? '<span class="text-xs font-semibold text-rose-500">Sold Out</span>'
+                    : (q === 0
+                        ? '<button type="button" onclick="adjCart(' + m.id + ', 1)" class="px-4 py-1.5 rounded-full text-xs font-semibold bg-[#F5F5F7] hover:bg-[#1D1D1F] text-[#1D1D1F] hover:text-white transition">Add</button>'
+                        : '<div class="flex items-center gap-2 bg-[#1D1D1F] text-white rounded-full px-2 py-1">' +
+                          '<button type="button" onclick="adjCart(' + m.id + ', -1)" class="w-5 h-5 rounded-full text-xs font-bold">−</button>' +
+                          '<span class="w-4 text-center text-xs font-semibold">' + q + '</span>' +
+                          '<button type="button" onclick="adjCart(' + m.id + ', 1)" class="w-5 h-5 rounded-full text-xs font-bold">+</button>' +
+                          '</div>');
+
+                return '<div class="apple-card p-4 flex flex-col justify-between ' + (m.available ? '' : 'opacity-50') + '">' +
+                    '<div>' +
+                    '<div class="text-[10px] font-semibold uppercase tracking-wider text-[#6E6E73]">' + esc(m.category) + '</div>' +
+                    '<h4 class="font-bold text-sm sm:text-base mt-0.5">' + esc(m.name) + '</h4>' +
+                    '<p class="text-xs text-[#6E6E73] mt-1 leading-relaxed">' + esc(m.desc || '') + '</p>' +
+                    '</div>' +
+                    '<div class="mt-4 pt-3 border-t border-black/5 flex items-center justify-between">' +
+                    '<span class="font-bold text-sm">Rs. ' + Number(m.price) + '</span>' +
+                    btnHtml +
+                    '</div>' +
+                    '</div>';
+            }).join("");
         }
 
         function adjCart(id, delta) {
@@ -467,294 +1023,750 @@
             renderCart();
         }
 
-        function clearCart() { state.cart = {}; renderMenu(); renderCart(); }
+        function clearCart() {
+            state.cart = {};
+            renderMenu();
+            renderCart();
+        }
 
         function renderCart() {
-            const box = document.getElementById('cart-items-container');
+            const box = document.getElementById("cart-items-container");
             if (!box) return;
-            let total = 0, html = '';
+            let total = 0;
+            let html = "";
             Object.entries(state.cart).forEach(([id, qty]) => {
                 const item = state.menu.find(m => m.id == id);
                 if (!item) return;
                 total += item.price * qty;
-                html += `<div class="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl text-xs">
-                    <span class="font-bold">${qty}× ${item.name}</span>
-                    <span class="font-extrabold">Rs. ${item.price * qty}</span>
-                </div>`;
+                html += '<div class="flex justify-between items-center bg-[#F5F5F7] px-3 py-2 rounded-xl text-xs">' +
+                    '<span class="font-semibold">' + qty + '× ' + esc(item.name) + '</span>' +
+                    '<span class="font-bold">Rs. ' + (item.price * qty) + '</span>' +
+                    '</div>';
             });
-            box.innerHTML = html || '<p class="text-center text-xs text-slate-400 py-6">Tap "+ Add" on items to build your order</p>';
-            document.getElementById('cart-total-price').textContent = total;
-            document.getElementById('place-order-btn').disabled = (total === 0);
-            document.getElementById('clear-cart-btn').classList.toggle('hidden', total === 0);
+            box.innerHTML = html || '<p class="text-center text-xs text-[#6E6E73] py-6">Tap Add on any item to begin</p>';
+            document.getElementById("cart-total-price").textContent = total;
+            document.getElementById("place-order-btn").disabled = (total === 0);
+            document.getElementById("clear-cart-btn").classList.toggle("hidden", total === 0);
+
+            const mobBar = document.getElementById("mobile-sticky-checkout");
+            if (mobBar) {
+                mobBar.classList.toggle("hidden", total === 0);
+                document.getElementById("mobile-sticky-total").textContent = total;
+            }
+        }
+
+        function getCampusPosition() {
+            return new Promise((resolve, reject) => {
+                if (!state.settings.geofenceEnabled) return resolve({ lat: null, lon: null });
+                if (!navigator.geolocation) return reject("Location not supported on this browser.");
+                navigator.geolocation.getCurrentPosition(
+                    pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+                    () => reject("Please allow Location access to confirm you are inside the university campus."),
+                    { enableHighAccuracy: true, timeout: 7000 }
+                );
+            });
         }
 
         async function placeOrder() {
-            const items = Object.entries(state.cart).map(([id, qty]) => ({ id: parseInt(id), qty }));
-            const res = await fetch('/api/place_order', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ table: TABLE_NUM, sig: TABLE_SIG, items })
-            });
-            const data = await res.json();
-            if (res.ok) {
+            const items = Object.entries(state.cart).map(([id, qty]) => ({ id: parseInt(id), qty: qty }));
+            let deliveryNote = "";
+            let facultyKey = "";
+            let vipNotes = "";
+            if (state.orderMode === "hostel") {
+                deliveryNote = (document.getElementById("hostel-room-input").value || "").trim();
+                if (!deliveryNote) {
+                    toast("Enter Girls Hostel Wing & Room No.", false);
+                    document.getElementById("hostel-room-input").focus();
+                    return;
+                }
+            } else if (state.orderMode === "faculty") {
+                facultyKey = (document.getElementById("faculty-key-input").value || "").trim();
+                if (!facultyKey) {
+                    toast("Enter your private Faculty Passkey", false);
+                    document.getElementById("faculty-key-input").focus();
+                    return;
+                }
+                try { localStorage.setItem("dhaba_faculty_key", facultyKey); } catch (e) {}
+                deliveryNote = (document.getElementById("faculty-office-input").value || "").trim();
+                const opts = [];
+                if (document.getElementById("vip-opt-tissue")?.checked) opts.push("Tissue Papers");
+                if (document.getElementById("vip-opt-crockery")?.checked) opts.push("Clean Crockery");
+                if (document.getElementById("vip-opt-hot")?.checked) opts.push("Fresh & Extra Hot");
+                vipNotes = opts.join(" • ") || "Tissue Papers & VIP Service";
+            }
+            const phoneVal = state.orderMode === "hostel" ? (document.getElementById("hostel-phone-input")?.value || "").trim() : "";
+            const tidVal = state.paymentMethod === "JAZZCASH" ? (document.getElementById("jazzcash-tid-input")?.value || "").trim() : "";
+            if (state.paymentMethod === "JAZZCASH" && tidVal.length < 8) {
+                toast("Enter valid JazzCash Transaction ID (TID)", false);
+                document.getElementById("jazzcash-tid-input")?.focus();
+                return;
+            }
+
+            requestMobileNotifs(false);
+            const btn = document.getElementById("place-order-btn");
+            btn.disabled = true;
+
+            let geo = { lat: null, lon: null };
+            try {
+                geo = await getCampusPosition();
+            } catch (geoErr) {
+                btn.disabled = false;
+                toast(String(geoErr), false);
+                return;
+            }
+
+            const payload = {
+                table: TABLE_NUM,
+                sig: TABLE_SIG,
+                items: items,
+                order_mode: state.orderMode,
+                delivery_note: deliveryNote,
+                faculty_key: facultyKey,
+                vip_notes: vipNotes,
+                phone: phoneVal,
+                payment_method: state.paymentMethod,
+                jazzcash_tid: tidVal,
+                device_id: DEVICE_ID,
+                hw_hash: HW_HASH,
+                lat: geo.lat,
+                lon: geo.lon
+            };
+
+            try {
+                const res = await apiPost("/api/place_order", payload);
+                const data = await res.json();
+                if (res.ok) {
+                    state.cart = {};
+                    if (data.orderCode) saveTrackedCode(data.orderCode);
+                    toast("Order " + data.orderCode + " placed (Rs. " + data.total + ")");
+                    bootstrap();
+                } else {
+                    btn.disabled = false;
+                    toast(data.error || "Could not place order", false);
+                }
+            } catch (netErr) {
+                // Full Outage / Solar Failure Fallback: Queue order in localStorage to auto-sync on recovery
+                state.offlineQueue.push(payload);
+                try { localStorage.setItem("dhaba_offline_queue", JSON.stringify(state.offlineQueue)); } catch (e) {}
                 state.cart = {};
-                toast(`Order ${data.orderCode} sent to Counter! (Rs. ${data.total})`);
-                bootstrap();
-            } else {
-                toast(data.error || 'Failed to place order', false);
+                renderMenu();
+                renderCart();
+                updateFailoverBanner(true);
+                toast("Offline Failover: Order saved & will auto-send when Wi-Fi/Power returns!");
             }
         }
 
-        function renderStudentProgress(orders) {
-            const wrap = document.getElementById('student-live-orders-wrapper');
-            const list = document.getElementById('student-live-orders-list');
-            if (!wrap || !orders || orders.length === 0) return;
-            wrap.classList.remove('hidden');
-            const steps = ['Pending', 'Preparing', 'Ready', 'Completed'];
-            list.innerHTML = orders.map(o => {
-                const idx = steps.indexOf(o.status);
-                return `
-                <div class="bg-white rounded-2xl p-4 border-2 border-amber-200 shadow-sm">
-                    <div class="flex justify-between items-center mb-2">
-                        <span class="px-2.5 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">${o.order_code}</span>
-                        <span class="text-xs font-bold text-amber-700">${o.status}</span>
-                    </div>
-                    <div class="text-xs text-slate-700 mb-3">${o.items.map(i => `${i.qty}× ${i.name}`).join(', ')} <strong>(Rs. ${o.total_amount})</strong></div>
-                    <div class="grid grid-cols-4 gap-1.5">
-                        ${steps.map((s, i) => `<div><div class="h-1.5 rounded-full ${i <= idx ? 'bg-emerald-500' : 'bg-slate-200'} mb-1"></div><div class="text-[10px] text-center font-bold ${i <= idx ? 'text-emerald-700' : 'text-slate-400'}">${s}</div></div>`).join('')}
-                    </div>
-                </div>`;
-            }).join('');
+        async function syncOfflineQueue() {
+            if (state.offlineQueue.length === 0) return;
+            const remaining = [];
+            for (const qItem of state.offlineQueue) {
+                try {
+                    const res = await apiPost("/api/place_order", qItem);
+                    if (res.ok) {
+                        const d = await res.json();
+                        if (d.orderCode) saveTrackedCode(d.orderCode);
+                        toast("Synced offline order " + d.orderCode);
+                    } else {
+                        remaining.push(qItem);
+                    }
+                } catch (e) {
+                    remaining.push(qItem);
+                }
+            }
+            state.offlineQueue = remaining;
+            try { localStorage.setItem("dhaba_offline_queue", JSON.stringify(remaining)); } catch (e) {}
+            updateFailoverBanner(remaining.length > 0);
+            if (remaining.length === 0) bootstrap();
         }
 
-        function setCounterFilter(f) { state.counterFilter = f; fetchCounterOrders(); }
+        function saveTrackedCode(code) {
+            const clean = String(code || "").trim().toUpperCase();
+            if (!clean) return;
+            state.trackedCodes = [clean, ...state.trackedCodes.filter(c => c !== clean)].slice(0, 5);
+            try { localStorage.setItem("dhaba_tracked_codes", JSON.stringify(state.trackedCodes)); } catch (e) {}
+        }
+
+        async function trackCustomCode() {
+            const inp = document.getElementById("track-code-input");
+            const code = (inp.value || "").trim().toUpperCase();
+            if (!code) return;
+            const res = await fetch("/api/order_status/" + encodeURIComponent(code));
+            if (res.ok) {
+                saveTrackedCode(code);
+                inp.value = "";
+                toast("Tracking " + code);
+                bootstrap();
+            } else {
+                toast("Order code not found", false);
+            }
+        }
+
+        async function renderStudentProgress(orders) {
+            const wrap = document.getElementById("student-live-orders-wrapper");
+            const list = document.getElementById("student-live-orders-list");
+            if (!wrap || !list) return;
+
+            let combined = [...(orders || [])];
+            const seen = new Set(combined.map(o => o.order_code));
+            for (const code of state.trackedCodes) {
+                if (!seen.has(code)) {
+                    try {
+                        const r = await fetch("/api/order_status/" + encodeURIComponent(code));
+                        if (r.ok) {
+                            const extra = await r.json();
+                            combined.unshift(extra);
+                            seen.add(code);
+                        }
+                    } catch (e) {}
+                }
+            }
+
+            if (combined.length === 0) return;
+            checkStudentOrderNotifications(combined);
+            wrap.classList.remove("hidden");
+            const steps = ["Pending", "Preparing", "Ready", "Completed"];
+            list.innerHTML = combined.slice(0, 4).map(o => {
+                const idx = steps.indexOf(o.status);
+                const isHostel = Number(o.table_num) === 99;
+                let etaBanner = "";
+                if (o.eta_minutes) {
+                    etaBanner = '<div class="mb-3 px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between">' +
+                        '<span class="text-xs font-bold text-emerald-800"><i class="fa-solid fa-clock mr-1.5 text-emerald-600"></i>Estimated Arrival: ~' + Number(o.eta_minutes) + ' mins</span>' +
+                        '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600 text-white">' + (isHostel ? 'Hostel Delivery' : 'Counter Reply') + '</span>' +
+                        '</div>';
+                } else if (o.status !== "Completed" && o.status !== "Cancelled") {
+                    etaBanner = '<div class="mb-3 px-3.5 py-2 rounded-2xl bg-amber-500/10 text-[11px] font-medium text-amber-800">' +
+                        '<i class="fa-solid fa-hourglass-half mr-1"></i>Awaiting counter ETA confirmation...' +
+                        '</div>';
+                }
+
+                const payPill = o.payment_method === "JAZZCASH"
+                    ? (o.payment_status === "VERIFIED"
+                        ? '<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 text-[10px] font-bold">JazzCash Paid</span>'
+                        : (o.payment_status === "REJECTED"
+                            ? '<span class="px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 text-[10px] font-bold">TID Rejected</span>'
+                            : '<span class="px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-800 text-[10px] font-bold">Verifying TID: ' + esc(o.jazzcash_tid) + '</span>'))
+                    : '<span class="px-2.5 py-0.5 rounded-full bg-black/5 text-[#6E6E73] text-[10px] font-semibold">Cash</span>';
+
+                const itemsSummary = (o.items || []).map(i => i.qty + "× " + esc(i.name)).join(", ");
+                const stepBars = steps.map((s, i) =>
+                    '<div><div class="h-1.5 rounded-full ' + (i <= idx ? 'bg-emerald-500' : 'bg-black/10') + ' mb-1"></div>' +
+                    '<div class="text-[10px] text-center font-semibold ' + (i <= idx ? 'text-emerald-700' : 'text-[#6E6E73]') + '">' + s + '</div></div>'
+                ).join("");
+
+                return '<div class="apple-card p-4">' +
+                    '<div class="flex justify-between items-center mb-2.5 gap-2">' +
+                    '<div class="flex items-center gap-1.5 flex-wrap">' +
+                    '<span class="px-2.5 py-0.5 rounded-full bg-[#1D1D1F] text-white text-xs font-bold">' + esc(o.order_code) + '</span>' +
+                    (isHostel ? '<span class="px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-800 text-[10px] font-bold">Hostel • ' + esc(o.delivery_note || '') + '</span>' : '') +
+                    payPill +
+                    '</div>' +
+                    '<span class="text-xs font-semibold text-[#6E6E73]">' + esc(o.status) + '</span>' +
+                    '</div>' +
+                    etaBanner +
+                    '<div class="text-xs text-[#1D1D1F] mb-3">' + itemsSummary + ' • <strong>Rs. ' + Number(o.total_amount) + '</strong></div>' +
+                    '<div class="grid grid-cols-4 gap-1.5">' + stepBars + '</div>' +
+                    '</div>';
+            }).join("");
+        }
+
+        function setCounterFilter(f) {
+            state.counterFilter = f;
+            document.getElementById("tab-active").className = f === "active" ? "seg-btn-active px-3 py-1.5 rounded-[9px] text-xs font-semibold" : "px-3 py-1.5 rounded-[9px] text-xs font-medium text-[#6E6E73]";
+            document.getElementById("tab-completed").className = f === "completed" ? "seg-btn-active px-3 py-1.5 rounded-[9px] text-xs font-semibold" : "px-3 py-1.5 rounded-[9px] text-xs font-medium text-[#6E6E73]";
+            fetchCounterOrders();
+        }
 
         async function fetchCounterOrders() {
             if (!state.roles.counter) return;
-            const res = await fetch('/api/orders');
+            const res = await fetch("/api/orders");
             if (!res.ok) return;
             const orders = await res.json();
-            const active = orders.filter(o => ['Pending', 'Preparing', 'Ready'].includes(o.status));
-            const history = orders.filter(o => ['Completed', 'Cancelled'].includes(o.status));
+            state.cachedOrders = orders;
+            const active = orders.filter(o => ["Pending", "Preparing", "Ready"].includes(o.status));
+            const history = orders.filter(o => ["Completed", "Cancelled"].includes(o.status));
 
             if (active.length > 0 && active[0].id > state.lastOrderId) {
-                if (state.lastOrderId !== 0) chime();
+                if (state.lastOrderId !== 0) {
+                    playBeep(Number(active[0].is_vip) === 1);
+                    if (state.autoPrint) {
+                        const btOk = await sendEscPosBluetooth(active[0]);
+                        if (!btOk) printReceiptById(active[0].id);
+                    }
+                }
                 state.lastOrderId = active[0].id;
             }
 
-            const badge = document.getElementById('counter-badge');
+            const badge = document.getElementById("counter-badge");
             badge.textContent = active.length;
-            badge.classList.toggle('hidden', active.length === 0);
+            badge.classList.toggle("hidden", active.length === 0);
 
-            const list = state.counterFilter === 'active' ? active : history;
-            document.getElementById('counter-orders-grid').innerHTML = list.map(o => `
-                <div class="bg-white rounded-2xl border-2 ${o.status === 'Pending' ? 'border-amber-500 new-order-pulse' : 'border-slate-200'} p-4 shadow-sm flex flex-col justify-between">
-                    <div>
-                        <div class="flex justify-between items-center border-b border-slate-100 pb-2.5">
-                            <span class="px-3 py-1 rounded-xl bg-slate-900 text-amber-400 font-black text-sm">${Number(o.table_num) === 99 ? `<span class="px-2 py-0.5 rounded bg-purple-600 text-white text-xs font-black">GIRLS HOSTEL</span> <span class="text-xs font-bold text-purple-800">${o.delivery_note || "Main Gate"}</span>` : `TABLE #${o.table_num}`}</span>
-                            <span class="text-xs font-bold text-slate-500">${o.order_code} • ${o.status}</span>
-                        </div>
-                        <ul class="py-3 space-y-1 text-sm">
-                            ${o.items.map(i => `<li class="flex justify-between"><span><strong class="text-amber-700">${i.qty}×</strong> ${i.name}</span><span>Rs. ${i.qty * i.price}</span></li>`).join('')}
-                        </ul>
-                    </div>
-                    <div class="pt-2 border-t border-slate-100">
-                        <div class="flex justify-between font-black text-base mb-3"><span>Total</span><span>Rs. ${o.total_amount}</span></div>
-                        ${state.counterFilter === 'active' ? `
-                        <div class="grid grid-cols-2 gap-2">
-                            ${o.status === 'Pending' ? `<button onclick="setOrderStatus(${o.id}, 'Preparing')" class="col-span-2 py-2 rounded-xl bg-amber-500 font-extrabold text-xs">Accept & Prepare</button>` : ''}
-                            ${o.status === 'Preparing' ? `<button onclick="setOrderStatus(${o.id}, 'Ready')" class="col-span-2 py-2 rounded-xl bg-blue-600 text-white font-extrabold text-xs">Mark Ready</button> <button onclick="markFakeOrder(\'${o.id}\')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-extrabold hover:bg-rose-700 shadow-sm ml-1"><i class="fa-solid fa-ban mr-1"></i>Fake &amp; Ban</button> <button onclick="markFakeOrder(\'${o.id}\')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-extrabold hover:bg-rose-700 shadow-sm ml-1"><i class="fa-solid fa-ban mr-1"></i>Fake &amp; Ban</button>` : ''}
-                            <button onclick="setOrderStatus(${o.id}, 'Completed')" class="py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Paid & Done</button>
-                            <button onclick="setOrderStatus(${o.id}, 'Cancelled')" class="py-2 rounded-xl bg-rose-100 text-rose-700 font-bold text-xs">Cancel</button> <button onclick="markFakeOrder('${o.id}')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-extrabold hover:bg-rose-700 shadow-sm ml-1"><i class="fa-solid fa-ban mr-1"></i>Fake &amp; Ban</button>
-                        </div>` : ''}
-                    </div>
-                </div>
-            `).join('') || '<p class="text-slate-400 text-sm">No orders in this tab.</p>';
+            const list = state.counterFilter === "active" ? active : history;
+            const grid = document.getElementById("counter-orders-grid");
+            if (list.length === 0) {
+                grid.innerHTML = '<p class="text-[#6E6E73] text-xs">No orders in this view.</p>';
+                return;
+            }
+
+            grid.innerHTML = list.map(o => {
+                const isHostel = Number(o.table_num) === 99;
+                const isVip = Number(o.is_vip) === 1;
+                let waBtn = "";
+                if (o.phone) {
+                    let cleanNum = String(o.phone).replace(/[^0-9]/g, "");
+                    if (cleanNum.startsWith("03")) cleanNum = "92" + cleanNum.slice(1);
+                    const waText = encodeURIComponent("Assalam-o-Alaikum! Your Dhaba 1 order " + o.order_code + " (" + o.status + ")" + (o.eta_minutes ? " will arrive at " + (o.delivery_note || "Girls Hostel") + " in ~" + o.eta_minutes + " mins." : " is being prepared."));
+                    waBtn = '<a href="https://wa.me/' + cleanNum + '?text=' + waText + '" target="_blank" class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 text-[10px] font-bold"><i class="fa-brands fa-whatsapp"></i> ' + esc(o.phone) + '</a>';
+                }
+
+                const headerBadge = isVip
+                    ? '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-500 to-yellow-600 text-slate-950 font-black text-[11px] shadow-sm"><i class="fa-solid fa-crown"></i> FACULTY VIP</span>' +
+                      '<div class="text-xs font-extrabold text-amber-900 mt-1">' + esc(o.delivery_note || ("Table #" + Number(o.table_num))) + '</div>' + waBtn
+                    : (isHostel
+                        ? '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-600 text-white font-bold text-[11px]">Girls Hostel</span>' +
+                          '<div class="text-xs font-bold text-purple-900 mt-1">' + esc(o.delivery_note || "Main Gate") + '</div>' + waBtn
+                        : '<span class="px-3 py-1 rounded-full bg-[#1D1D1F] text-white font-bold text-xs">Table #' + Number(o.table_num) + '</span>' + waBtn);
+
+                const vipChecklist = isVip
+                    ? '<div class="mb-2.5 p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-950 space-y-1">' +
+                      '<div class="font-extrabold text-[11px] uppercase tracking-wide"><i class="fa-solid fa-bell-concierge mr-1"></i>Staff Active Checklist</div>' +
+                      '<div class="font-semibold text-[11px]">' + esc(o.vip_notes || "Tissue Papers • Clean Crockery") + '</div>' +
+                      '</div>'
+                    : '';
+
+                const itemsList = (o.items || []).map(i =>
+                    '<li class="flex justify-between text-xs"><span><strong>' + i.qty + '×</strong> ' + esc(i.name) + '</span><span>Rs. ' + (i.qty * i.price) + '</span></li>'
+                ).join("");
+
+                let jcVerifyBox = "";
+                if (o.payment_method === "JAZZCASH") {
+                    if (o.payment_status === "VERIFIED") {
+                        jcVerifyBox = '<div class="mb-2.5 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-between text-xs font-bold text-emerald-800">' +
+                            '<span><i class="fa-solid fa-circle-check mr-1"></i>JazzCash Paid</span>' +
+                            '<span class="font-mono text-[11px]">TID: ' + esc(o.jazzcash_tid) + '</span></div>';
+                    } else {
+                        jcVerifyBox = '<div class="mb-2.5 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-2">' +
+                            '<div class="flex justify-between items-center text-xs font-bold text-rose-900">' +
+                            '<span><i class="fa-solid fa-mobile-screen mr-1"></i>JazzCash Unverified</span>' +
+                            '<span class="font-mono text-[11px] select-all">TID: ' + esc(o.jazzcash_tid) + '</span></div>' +
+                            '<div class="grid grid-cols-2 gap-1.5">' +
+                            '<button type="button" onclick="verifyJazzCash(' + o.id + ', \'VERIFIED\')" class="py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">Verify Received</button>' +
+                            '<button type="button" onclick="verifyJazzCash(' + o.id + ', \'REJECTED\')" class="py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold">Fake TID</button>' +
+                            '</div></div>';
+                    }
+                }
+
+                const etaBtns = [10, 15, 20, 30].map(m =>
+                    '<button type="button" onclick="setOrderEta(' + o.id + ', ' + m + ')" class="py-1.5 rounded-xl text-xs font-semibold ' +
+                    (Number(o.eta_minutes) === m ? 'bg-emerald-600 text-white' : 'bg-white border border-black/10 text-[#1D1D1F]') +
+                    '">' + m + 'm</button>'
+                ).join("");
+
+                const activeControls = state.counterFilter === "active"
+                    ? jcVerifyBox + '<div class="mb-3 bg-[#F5F5F7] p-2.5 rounded-2xl">' +
+                      '<div class="flex justify-between items-center text-[10px] font-semibold text-[#6E6E73] mb-1.5">' +
+                      '<span>Reply ETA</span>' +
+                      (o.eta_minutes ? '<span class="text-emerald-700 font-bold">' + Number(o.eta_minutes) + ' min sent</span>' : '<span>Not set</span>') +
+                      '</div>' +
+                      '<div class="grid grid-cols-4 gap-1.5">' + etaBtns + '</div>' +
+                      '</div>' +
+                      '<div class="grid grid-cols-2 gap-2">' +
+                      (o.status === "Pending" ? '<button type="button" onclick="setOrderStatus(' + o.id + ', \'Preparing\')" class="col-span-2 py-2 rounded-xl bg-amber-500 text-white font-semibold text-xs">Accept &amp; Prepare</button>' : '') +
+                      (o.status === "Preparing" ? '<button type="button" onclick="setOrderStatus(' + o.id + ', \'Ready\')" class="col-span-2 py-2 rounded-xl bg-blue-600 text-white font-semibold text-xs">' + (isHostel ? 'Out for Hostel' : 'Mark Ready') + '</button>' : '') +
+                      '<button type="button" onclick="setOrderStatus(' + o.id + ', \'Completed\')" class="py-2 rounded-xl bg-emerald-600 text-white font-semibold text-xs">Paid &amp; Done</button>' +
+                      '<button type="button" onclick="banOrderClient(' + o.id + ')" class="py-2 rounded-xl bg-rose-500/10 text-rose-600 font-semibold text-xs">Permanent Ban</button>' +
+                      '</div>'
+                    : '';
+
+                return '<div class="apple-card p-4 flex flex-col justify-between ' + (isVip ? 'ring-2 ring-amber-500 bg-amber-50/30' : (isHostel ? 'ring-2 ring-purple-500/30' : '')) + '">' +
+                    '<div>' +
+                    '<div class="flex justify-between items-start gap-2 border-b border-black/5 pb-3">' +
+                    '<div>' + headerBadge + '</div>' +
+                    '<span class="text-[11px] font-semibold text-[#6E6E73] text-right">' + esc(o.order_code) + '<br><span class="text-amber-600">' + esc(o.status) + '</span></span>' +
+                    '</div>' +
+                    '<ul class="py-3 space-y-1.5">' + itemsList + '</ul>' + vipChecklist +
+                    '</div>' +
+                    '<div class="pt-2.5 border-t border-black/5">' +
+                    '<div class="flex justify-between items-center font-bold text-sm mb-2.5"><span>Total: Rs. ' + Number(o.total_amount) + '</span>' +
+                    '<button type="button" onclick="printReceiptById(' + o.id + ')" class="px-2.5 py-1 rounded-lg bg-[#F5F5F7] text-[#1D1D1F] text-[11px] font-semibold"><i class="fa-solid fa-print mr-1"></i>Slip</button></div>' +
+                    activeControls +
+                    '</div>' +
+                    '</div>';
+            }).join("");
+        }
+
+        function printReceiptById(orderId) {
+            const o = state.cachedOrders.find(x => x.id === orderId);
+            if (!o) return;
+            sendEscPosBluetooth(o);
+            const area = document.getElementById("receipt-print-area");
+            const isHostel = Number(o.table_num) === 99;
+            const locText = Number(o.is_vip) === 1 ? ("*** FACULTY VIP ***\n" + esc(o.delivery_note || "Table #" + o.table_num) + "\n[" + esc(o.vip_notes || "Tissue Papers") + "]") : (isHostel ? "GIRLS HOSTEL: " + esc(o.delivery_note || "Main Gate") : "TABLE #" + Number(o.table_num));
+            const rowsHtml = (o.items || []).map(i =>
+                '<div style="display:flex;justify-content:space-between;margin:3px 0;font-size:12px;">' +
+                '<span>' + i.qty + 'x ' + esc(i.name) + '</span><span>' + (i.qty * i.price) + '</span></div>'
+            ).join("");
+
+            area.innerHTML =
+                '<div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px;">' +
+                '<div style="font-size:15px;font-weight:bold;">' + esc(state.settings.dhabaName) + '</div>' +
+                '<div style="font-size:11px;">' + esc(state.settings.campusName) + '</div>' +
+                '<div style="font-size:11px;margin-top:2px;">' + esc(o.created_at) + '</div></div>' +
+                '<div style="font-size:13px;font-weight:bold;margin-bottom:4px;">ORDER: ' + esc(o.order_code) + '</div>' +
+                '<div style="font-size:13px;font-weight:bold;border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px;">' + locText + '</div>' +
+                rowsHtml +
+                '<div style="border-top:1px dashed #000;margin-top:6px;padding-top:6px;display:flex;justify-content:space-between;font-size:14px;font-weight:bold;">' +
+                '<span>TOTAL (PKR)</span><span>Rs. ' + Number(o.total_amount) + '</span></div>' +
+                (o.eta_minutes ? '<div style="font-size:11px;margin-top:4px;">ETA: ~' + Number(o.eta_minutes) + ' mins</div>' : '') +
+                '<div style="text-align:center;font-size:10px;margin-top:10px;border-top:1px dashed #000;padding-top:6px;">' +
+                (o.payment_method === 'JAZZCASH' ? ('JAZZCASH (' + esc(o.payment_status) + ') • TID: ' + esc(o.jazzcash_tid)) : 'CASH ON DELIVERY') +
+                '<br>Konta Brothers Dhaba OS</div>';
+
+            document.body.classList.add("printing-receipt");
+            window.print();
+            setTimeout(() => document.body.classList.remove("printing-receipt"), 500);
         }
 
         async function setOrderStatus(order_id, status) {
-            await fetch('/api/orders/status', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ order_id, status })
-            });
+            await apiPost("/api/orders/status", { order_id: order_id, status: status });
             fetchCounterOrders();
             if (state.roles.admin) fetchAdminLedger();
         }
 
+        async function verifyJazzCash(order_id, decision) {
+            const res = await apiPost("/api/orders/verify_payment", { order_id: order_id, decision: decision });
+            if (res.ok) {
+                toast(decision === "VERIFIED" ? "JazzCash Verified!" : "Fake TID Rejected");
+                fetchCounterOrders();
+            }
+        }
+
+        async function setOrderEta(order_id, eta_minutes) {
+            const res = await apiPost("/api/orders/eta", { order_id: order_id, eta_minutes: eta_minutes });
+            if (res.ok) {
+                toast("ETA " + eta_minutes + "m sent");
+                fetchCounterOrders();
+            }
+        }
+
+        async function banOrderClient(order_id) {
+            if (!confirm("Permanently block this student's mobile phone (Hardware + IP + Device ID)?")) return;
+            const res = await apiPost("/api/orders/ban", { order_id: order_id });
+            if (res.ok) {
+                toast("Mobile phone permanently blocked");
+                fetchCounterOrders();
+            }
+        }
+
+        function setLedgerPeriod(p) {
+            state.ledgerPeriod = p;
+            document.getElementById("period-today-btn").className = p === "today" ? "seg-btn-active px-3.5 py-1.5 rounded-[9px] text-xs font-semibold" : "px-3.5 py-1.5 rounded-[9px] text-xs font-medium text-[#6E6E73]";
+            document.getElementById("period-all-btn").className = p === "all" ? "seg-btn-active px-3.5 py-1.5 rounded-[9px] text-xs font-semibold" : "px-3.5 py-1.5 rounded-[9px] text-xs font-medium text-[#6E6E73]";
+            fetchAdminLedger();
+        }
+
         async function fetchAdminLedger() {
             if (!state.roles.admin) return;
-            const res = await fetch('/api/admin/ledger');
+            const res = await fetch("/api/admin/ledger?period=" + state.ledgerPeriod);
             if (!res.ok) return;
             const data = await res.json();
-            document.getElementById('kpi-rev').textContent = data.totals.totalRevenue;
-            document.getElementById('kpi-comp').textContent = data.totals.completedOrders;
-            document.getElementById('kpi-canc').textContent = data.totals.cancelledOrders;
+            document.getElementById("ledger-period-label").textContent = data.totals.dateLabel || "Today";
+            document.getElementById("kpi-rev").textContent = data.totals.totalRevenue;
+            document.getElementById("kpi-cash-rev").textContent = data.totals.cashRevenue || 0;
+            document.getElementById("kpi-jc-rev").textContent = data.totals.jazzcashRevenue || 0;
+            document.getElementById("kpi-exp").textContent = data.totals.totalExpenses || 0;
+            document.getElementById("kpi-profit").textContent = data.totals.netProfit || 0;
+            document.getElementById("kpi-comp").textContent = data.totals.completedOrders;
+            document.getElementById("kpi-canc").textContent = data.totals.cancelledOrders;
 
-            document.getElementById('admin-ledger-body').innerHTML = data.itemSales.map(r => `
-                <tr>
-                    <td class="py-3 px-4 font-bold">${r.name}</td>
-                    <td class="py-3 px-4 text-xs text-slate-500">${r.category}</td>
-                    <td class="py-3 px-4 text-right">Rs. ${r.currentPrice}</td>
-                    <td class="py-3 px-4 text-right font-extrabold text-amber-700">${r.qtySold}</td>
-                    <td class="py-3 px-4 text-right font-black text-emerald-700">Rs. ${r.revenue}</td>
-                </tr>
-            `).join('');
+            document.getElementById("admin-ledger-body").innerHTML = data.itemSales.map(r => {
+                const stockVal = Number(r.stockQty) >= 0 ? Number(r.stockQty) : "";
+                const lowStock = Number(r.stockQty) >= 0 && Number(r.stockQty) <= 10;
+                return '<tr>' +
+                    '<td class="py-3 px-4"><div class="font-semibold">' + esc(r.name) + '</div><div class="text-[10px] text-[#6E6E73]">' + esc(r.category) + ' • Rs. ' + Number(r.currentPrice) + '</div></td>' +
+                    '<td class="py-3 px-4 text-right font-extrabold text-[#1D1D1F]">' + Number(r.qtySold) + '</td>' +
+                    '<td class="py-3 px-4 text-right text-amber-600 font-semibold">' + Number(r.qtyActive || 0) + '</td>' +
+                    '<td class="py-3 px-4 text-right font-bold text-emerald-700">Rs. ' + Number(r.revenue) + '</td>' +
+                    '<td class="py-3 px-4 text-right"><input type="number" min="0" placeholder="∞" value="' + stockVal + '" onchange="updateItemStockQty(' + r.id + ', this.value)" class="w-16 px-2 py-1 text-right text-xs font-bold rounded-lg border ' + (lowStock ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-[#F5F5F7] border-black/10') + '"></td>' +
+                    '</tr>';
+            }).join("");
+
+            const expList = document.getElementById("admin-expenses-list");
+            if (expList) {
+                expList.innerHTML = (data.expenses || []).length
+                    ? data.expenses.map(e =>
+                        '<div class="flex items-center justify-between bg-[#F5F5F7] px-3.5 py-2.5 rounded-xl">' +
+                        '<div><strong>' + esc(e.title) + '</strong> <span class="text-[#6E6E73]">(' + esc(e.category) + ' • ' + esc(e.expense_date) + ')</span></div>' +
+                        '<div class="flex items-center gap-3"><span class="font-bold text-amber-700">Rs. ' + Number(e.amount) + '</span>' +
+                        '<button type="button" onclick="deleteDailyExpense(' + e.id + ')" class="text-rose-500 font-bold">×</button></div></div>'
+                    ).join("")
+                    : '<p class="text-[#6E6E73]">No expenses logged for this period.</p>';
+            }
+        }
+
+        async function updateItemStockQty(id, val) {
+            await apiPost("/api/admin/menu", { action: "stock_qty", id: id, stock_qty: val });
+            toast(val === "" ? "Set to unlimited stock" : ("Stock updated to " + val));
+            bootstrap();
+        }
+
+        async function addDailyExpense(e) {
+            e.preventDefault();
+            await apiPost("/api/admin/expenses", {
+                action: "add",
+                title: document.getElementById("exp-title").value,
+                category: document.getElementById("exp-cat").value,
+                amount: document.getElementById("exp-amount").value
+            });
+            document.getElementById("exp-title").value = "";
+            document.getElementById("exp-amount").value = "";
+            toast("Expense logged");
+            fetchAdminLedger();
+        }
+
+        async function deleteDailyExpense(id) {
+            await apiPost("/api/admin/expenses", { action: "delete", id: id });
+            fetchAdminLedger();
         }
 
         function renderAdminMenu() {
-            document.getElementById('admin-menu-body').innerHTML = state.menu.map(m => `
-                <tr>
-                    <td class="py-2.5 px-4 font-bold">${m.name}</td>
-                    <td class="py-2.5 px-4 text-xs">${m.category}</td>
-                    <td class="py-2.5 px-4"><input type="number" value="${m.price}" onchange="menuAction('price', ${m.id}, this.value)" class="w-20 px-2 py-1 border rounded-lg font-bold"></td>
-                    <td class="py-2.5 px-4"><button onclick="menuAction('stock', ${m.id}, ${m.available ? 0 : 1})" class="px-3 py-1 rounded-full text-xs font-bold ${m.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${m.available ? 'In Stock' : 'Sold Out'}</button></td>
-                    <td class="py-2.5 px-4 text-right"><button onclick="menuAction('delete', ${m.id})" class="text-rose-600 font-bold text-xs">Delete</button></td>
-                </tr>
-            `).join('');
+            const tbody = document.getElementById("admin-menu-body");
+            if (!tbody) return;
+            tbody.innerHTML = state.menu.map(m =>
+                '<tr>' +
+                '<td class="py-2.5 px-4 font-semibold">' + esc(m.name) + '</td>' +
+                '<td class="py-2.5 px-4 text-[#6E6E73]">' + esc(m.category) + '</td>' +
+                '<td class="py-2.5 px-4"><input type="number" value="' + Number(m.price) + '" onchange="menuAction(\'price\', ' + m.id + ', this.value)" class="w-20 px-2 py-1 bg-[#F5F5F7] rounded-lg font-semibold"></td>' +
+                '<td class="py-2.5 px-4"><button type="button" onclick="menuAction(\'stock\', ' + m.id + ', ' + (m.available ? 0 : 1) + ')" class="px-3 py-1 rounded-full text-[11px] font-semibold ' + (m.available ? 'bg-emerald-500/15 text-emerald-700' : 'bg-rose-500/15 text-rose-700') + '">' + (m.available ? 'In Stock' : 'Sold Out') + '</button></td>' +
+                '<td class="py-2.5 px-4 text-right"><button type="button" onclick="menuAction(\'delete\', ' + m.id + ')" class="text-rose-500 font-semibold text-xs">Remove</button></td>' +
+                '</tr>'
+            ).join("");
         }
 
         async function addMenuItem(e) {
             e.preventDefault();
-            await fetch('/api/admin/menu', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    action: 'add',
-                    name: document.getElementById('new-name').value,
-                    category: document.getElementById('new-cat').value,
-                    price: document.getElementById('new-price').value
-                })
+            await apiPost("/api/admin/menu", {
+                action: "add",
+                name: document.getElementById("new-name").value,
+                category: document.getElementById("new-cat").value,
+                price: document.getElementById("new-price").value
             });
-            document.getElementById('new-name').value = '';
-            document.getElementById('new-price').value = '';
-            toast('Menu item added');
+            document.getElementById("new-name").value = "";
+            document.getElementById("new-price").value = "";
+            toast("Item added");
             bootstrap();
         }
 
         async function menuAction(action, id, val) {
-            const payload = { action, id };
-            if (action === 'price') payload.price = val;
-            if (action === 'stock') payload.available = val;
-            await fetch('/api/admin/menu', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            toast('Menu updated');
+            const payload = { action: action, id: id };
+            if (action === "price") payload.price = val;
+            if (action === "stock") payload.available = val;
+            await apiPost("/api/admin/menu", payload);
+            toast("Menu updated");
             bootstrap();
         }
 
         async function loadOwnerQRs() {
-            const res = await fetch('/api/owner/qr_tokens');
+            const res = await fetch("/api/owner/qr_tokens");
             if (!res.ok) return;
             const tokens = await res.json();
-            const area = document.getElementById('qr-print-area');
-            area.innerHTML = '';
+            const area = document.getElementById("qr-print-area");
+            area.innerHTML = "";
             tokens.forEach(t => {
-                const card = document.createElement('div');
-                card.className = 'bg-stone-50 border-2 border-slate-200 rounded-2xl p-4 flex flex-col items-center text-center';
-                card.innerHTML = `
-                    <div class="text-[10px] font-bold uppercase tracking-wider text-amber-700">Software Developed by Konta Brothers</div>
-                    <div class="text-xs font-extrabold text-slate-800 mt-0.5">Dhaba 1 FAST NUCES CFD</div>
-                    <div class="text-lg font-black text-slate-900 mb-2">TABLE #${t.table}</div>
-                    <div id="qr-${t.table}" class="bg-white p-2 rounded-xl border mb-2 min-h-[136px] flex items-center justify-center"></div>
-                    <div class="text-[10px] font-mono text-slate-500 break-all mb-2 select-all">${t.url}</div>
-                    <a href="${t.url}" class="w-full py-2 px-3 rounded-xl bg-amber-600 text-white text-xs font-bold print:hidden">Open Table #${t.table}</a>
-                `;
+                const card = document.createElement("div");
+                card.className = "bg-[#F5F5F7] rounded-2xl p-4 flex flex-col items-center text-center";
+                const label = esc(t.label || ("Table #" + t.table));
+                card.innerHTML =
+                    '<div class="text-[10px] font-semibold uppercase tracking-wider text-[#6E6E73]">' + esc(state.settings.dhabaName) + '</div>' +
+                    '<div class="text-base font-bold mt-0.5 mb-2">' + label + '</div>' +
+                    '<div id="qr-' + t.table + '" class="bg-white p-2.5 rounded-xl mb-2 min-h-[136px] flex items-center justify-center"></div>' +
+                    '<a href="' + esc(t.url) + '" class="w-full py-2 px-3 rounded-full bg-[#1D1D1F] text-white text-xs font-semibold print:hidden">Open ' + label + '</a>';
                 area.appendChild(card);
-                const box = document.getElementById(`qr-${t.table}`);
-                if (typeof QRCode !== 'undefined') {
-                    new QRCode(box, { text: t.url, width: 120, height: 120 });
-                } else {
-                    box.innerHTML = `<span class="text-xs text-rose-600 font-bold">Offline CDN: Copy link below</span>`;
-                }
+                const box = document.getElementById("qr-" + t.table);
+                if (typeof QRCode !== "undefined") new QRCode(box, { text: t.url, width: 116, height: 116 });
             });
         }
 
+        async function loadSecurityFeed() {
+            const res = await fetch("/api/owner/security_feed");
+            if (!res.ok) return;
+            const data = await res.json();
+            document.getElementById("ban-count").textContent = data.bans.length;
+            document.getElementById("banned-list").innerHTML = data.bans.length
+                ? data.bans.map(b => '<div class="p-2 rounded-xl bg-white"><strong>' + esc(b.client_id) + '</strong><br>' + esc(b.reason) + '</div>').join("")
+                : '<div>No banned devices.</div>';
+            document.getElementById("blocked-log-list").innerHTML = data.logs.length
+                ? data.logs.map(l => '<div class="p-2 rounded-xl bg-white">[' + esc(l.created_at) + '] ' + esc(l.reason) + ' (' + esc(l.client_ip) + ')</div>').join("")
+                : '<div>No blocked attempts logged.</div>';
+        }
+
+        async function unbanAllDevices() {
+            if (!confirm("Unban all permanently blocked phones?")) return;
+            await apiPost("/api/owner/unban_all", {});
+            toast("All bans cleared");
+            loadSecurityFeed();
+        }
+
+        function useCurrentCampusCoords() {
+            if (!navigator.geolocation) return toast("GPS not supported", false);
+            navigator.geolocation.getCurrentPosition(pos => {
+                document.getElementById("set-lat").value = pos.coords.latitude.toFixed(5);
+                document.getElementById("set-lon").value = pos.coords.longitude.toFixed(5);
+                toast("Campus GPS coordinates captured!");
+            }, () => toast("Location permission denied", false));
+        }
+
+        async function loadTotpInfo() {
+            const res = await fetch("/api/owner/totp_info");
+            if (!res.ok) return;
+            const data = await res.json();
+            document.getElementById("totp-secret-text").textContent = data.secret || "";
+            const btn = document.getElementById("toggle-2fa-btn");
+            btn.textContent = "2FA: " + (data.enabled ? "ON" : "OFF");
+            btn.className = data.enabled
+                ? "px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-semibold"
+                : "px-4 py-2 rounded-full bg-indigo-600 text-white text-xs font-semibold";
+        }
+
+        async function toggleTotp2FA() {
+            const res = await apiPost("/api/owner/settings", { totpEnabled: !state.settings.totpEnabled });
+            if (res.ok) {
+                toast("2FA Authenticator setting updated");
+                await bootstrap();
+                loadTotpInfo();
+            }
+        }
+
+        async function rotateTotpSecret() {
+            if (!confirm("Generate a new 2FA secret? You will need to re-add it to your Authenticator app.")) return;
+            await apiPost("/api/owner/settings", { rotateTotp: true });
+            toast("New 2FA secret generated");
+            loadTotpInfo();
+        }
+
+        async function updateVaultPasswords() {
+            const payload = {};
+            const cp = (document.getElementById("new-counter-pin").value || "").trim();
+            const ap = (document.getElementById("new-admin-pin").value || "").trim();
+            const op = (document.getElementById("new-owner-pin").value || "").trim();
+            if (cp) payload.counterPin = cp;
+            if (ap) payload.adminPin = ap;
+            if (op) payload.ownerPin = op;
+            const fk = (document.getElementById("new-faculty-key")?.value || "").trim();
+            if (fk) payload.facultyKey = fk;
+            if (Object.keys(payload).length === 0) return toast("Enter at least one new password (min 4 chars)", false);
+            const res = await apiPost("/api/owner/settings", payload);
+            if (res.ok) {
+                document.getElementById("new-counter-pin").value = "";
+                document.getElementById("new-admin-pin").value = "";
+                document.getElementById("new-owner-pin").value = "";
+                toast("Passwords hashed with PBKDF2-SHA256 and saved!");
+            }
+        }
+
+        async function toggleGeofence() {
+            await apiPost("/api/owner/settings", { geofenceEnabled: !state.settings.geofenceEnabled });
+            toast("Geofence toggled");
+            bootstrap();
+        }
+
         async function saveOwnerSettings() {
-            await fetch('/api/owner/settings', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    dhabaName: document.getElementById('set-name').value,
-                    tableCount: document.getElementById('set-tables').value
-                })
+            await apiPost("/api/owner/settings", {
+                dhabaName: document.getElementById("set-name").value,
+                campusName: document.getElementById("set-campus").value,
+                tableCount: document.getElementById("set-tables").value,
+                jazzcashNumber: document.getElementById("set-jc-num").value,
+                jazzcashTitle: document.getElementById("set-jc-title").value,
+                campusLat: document.getElementById("set-lat").value,
+                campusLon: document.getElementById("set-lon").value,
+                campusRadiusM: document.getElementById("set-rad").value,
+                lanBackupUrl: document.getElementById("set-lan-url").value
             });
-            toast('Settings saved');
+            toast("All SaaS & security settings saved");
             bootstrap();
         }
 
         async function toggleDhabaStatus() {
-            await fetch('/api/owner/settings', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ isOpen: !state.settings.isOpen })
-            });
+            await apiPost("/api/owner/settings", { isOpen: !state.settings.isOpen });
             bootstrap();
         }
 
-        bootstrap();
-        const evtSource = new EventSource('/api/stream');
-        evtSource.onmessage = () => {
-            if (state.roles.counter) fetchCounterOrders();
-            if (state.roles.admin) fetchAdminLedger();
-            fetch(`/api/bootstrap?table=${TABLE_NUM}`).then(r => r.json()).then(d => {
-                state.menu = d.menu;
-                state.settings = d.settings;
-                renderMenu();
-                renderStudentProgress(d.tableOrders);
+        function requestMobileNotifs(showToast) {
+            if (!("Notification" in window)) return;
+            if (Notification.permission === "granted") {
+                updateNotifBtn();
+                if (showToast) toast("Phone alerts active!");
+            } else if (Notification.permission !== "denied") {
+                Notification.requestPermission().then(perm => {
+                    updateNotifBtn();
+                    if (perm === "granted") sendPhoneAlert("Dhaba Alerts Enabled", "You will receive live order & ETA alerts.");
+                });
+            }
+        }
+
+        function updateNotifBtn() {
+            const btn = document.getElementById("notif-perm-btn");
+            if (btn && "Notification" in window && Notification.permission === "granted") {
+                btn.className = "px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-800 text-xs font-semibold";
+                btn.innerHTML = '<i class="fa-solid fa-bell mr-1"></i>Alerts On';
+            }
+        }
+
+        function sendPhoneAlert(title, body) {
+            try { if (navigator.vibrate) navigator.vibrate([220, 100, 220]); } catch (e) {}
+            playBeep();
+            toast(title + " • " + body);
+            if ("Notification" in window && Notification.permission === "granted") {
+                try { new Notification(title, { body: body, tag: "dhaba-alert" }); } catch (e) {}
+            }
+        }
+
+        function checkStudentOrderNotifications(orders) {
+            orders.forEach(o => {
+                const prev = state.orderSnapshots[o.order_code];
+                const currKey = o.status + "|" + (o.eta_minutes || "") + "|" + (o.payment_status || "");
+                if (prev && prev !== currKey) {
+                    const etaPart = o.eta_minutes ? (" • ETA: ~" + o.eta_minutes + " mins") : "";
+                    const payPart = o.payment_method === "JAZZCASH" ? (" • Payment: " + o.payment_status) : "";
+                    sendPhoneAlert("Order " + o.order_code + ": " + o.status, "Dhaba Update" + etaPart + payPart);
+                }
+                state.orderSnapshots[o.order_code] = currKey;
             });
-        };
+        }
+
+        // Boot + ETag Sub-2ms Version Poller + Automatic Online/Offline Recovery
+        updateNotifBtn();
+        setOrderMode(state.orderMode);
+        bootstrap();
+
+        window.addEventListener("online", () => { syncOfflineQueue(); bootstrap(); });
+        window.addEventListener("offline", () => updateFailoverBanner(true));
+
+        setInterval(async () => {
+            try {
+                const headers = state.version ? { "If-None-Match": '"v-' + state.version + '"' } : {};
+                const res = await fetch("/api/version", { headers: headers });
+                updateFailoverBanner(false);
+                if (res.status === 304) return;
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data.v && data.v !== state.version) {
+                    state.version = data.v;
+                    if (state.roles.counter) fetchCounterOrders();
+                    if (state.roles.admin) fetchAdminLedger();
+                    const bRes = await fetch("/api/bootstrap?table=" + TABLE_NUM);
+                    if (bRes.ok) {
+                        const bData = await bRes.json();
+                        state.menu = bData.menu || state.menu;
+                        state.settings = bData.settings || state.settings;
+                        renderMenu();
+                        renderStudentProgress(bData.tableOrders || []);
+                    }
+                }
+            } catch (e) {
+                updateFailoverBanner(true);
+            }
+        }, 2000);
     </script>
-
-    <footer class="bg-slate-900 text-slate-400 border-t border-slate-800 py-4 px-4 text-center text-xs mt-auto">
-        <p class="font-semibold text-slate-200">Software Developed by <span class="text-amber-400 font-extrabold">Konta Brothers</span></p>
-        <p class="text-[11px] text-slate-500 mt-0.5">Uni Dhaba QR Ordering &amp; Transparent Management System</p>
-    </footer>
-
-<div class="bg-slate-900 text-white rounded-2xl p-5 mt-6 border border-slate-700">
-    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div>
-            <h3 class="text-base font-extrabold text-rose-400"><i class="fa-solid fa-shield-virus mr-2"></i>Live Anti-Fake Shield &amp; Blocked Attempts</h3>
-            <p class="text-xs text-slate-400">Real-time log of rejected prank orders and permanently banned phones</p>
-        </div>
-        <div class="flex gap-2">
-            <button onclick="loadSecurityFeed()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">Refresh Log</button>
-            <button onclick="unbanAllDevices()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-bold">Unban All</button>
-        </div>
-    </div>
-    <div class="grid md:grid-cols-2 gap-4 text-xs">
-        <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800">
-            <div class="font-bold text-amber-400 mb-2">Permanently Banned Phones (<span id="ban-count">0</span>)</div>
-            <div id="banned-list" class="space-y-1.5 max-h-48 overflow-y-auto font-mono text-[11px] text-slate-300"></div>
-        </div>
-        <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800">
-            <div class="font-bold text-rose-400 mb-2">Blocked Fake Order Attempts</div>
-            <div id="blocked-log-list" class="space-y-1.5 max-h-48 overflow-y-auto font-mono text-[11px] text-slate-300"></div>
-        </div>
-    </div>
-</div>
-<script>
-async function loadSecurityFeed() {
-    const res = await fetch("/api/owner/security_feed");
-    if (!res.ok) return;
-    const data = await res.json();
-    document.getElementById("ban-count").textContent = data.bans.length;
-    document.getElementById("banned-list").innerHTML = data.bans.length
-        ? data.bans.map(b => `<div class="p-2 rounded bg-slate-900 border border-rose-900/50"><span class="text-rose-400 font-bold">${b.client_id}</span><br><span class="text-slate-400">${b.reason}</span></div>`).join("")
-        : '<div class="text-slate-500">No banned devices yet.</div>';
-    document.getElementById("blocked-log-list").innerHTML = data.logs.length
-        ? data.logs.map(l => `<div class="p-2 rounded bg-slate-900 border border-slate-800"><span class="text-amber-300">[${l.created_at}] Table #${l.table_num}</span> • <span class="text-rose-400 font-bold">${l.reason}</span><br><span class="text-slate-500">IP: ${l.client_ip} | ID: ${l.device_id || "N/A"}</span></div>`).join("")
-        : '<div class="text-slate-500">No blocked attempts recorded yet.</div>';
-}
-async function unbanAllDevices() {
-    if (!confirm("Clear all permanently banned devices?")) return;
-    await fetch("/api/owner/unban_all", { method: "POST" });
-    loadSecurityFeed();
-}
-setInterval(() => { if (document.getElementById("banned-list")) loadSecurityFeed(); }, 5000);
-</script>
-
 </body>
 </html>
