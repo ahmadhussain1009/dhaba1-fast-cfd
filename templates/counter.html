@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Counter Live Orders</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #101418; color: #fff; margin: 0; padding: 15px; }
+        .login-box { max-width: 320px; margin: 80px auto; background: #1c2229; padding: 25px; border-radius: 10px; text-align: center; }
+        input { width: 90%; padding: 12px; font-size: 18px; margin: 10px 0; border-radius: 6px; border: none; text-align: center; }
+        .card { background: #1c2229; border-left: 6px solid #ff9800; padding: 15px; border-radius: 8px; margin-bottom: 12px; }
+        .card.preparing { border-left-color: #2196f3; }
+        .btn { padding: 10px 14px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; margin-right: 8px; }
+        .btn-prep { background: #2196f3; color: #fff; }
+        .btn-done { background: #4caf50; color: #fff; }
+    </style>
+</head>
+<body>
+    {% if locked %}
+    <div class="login-box">
+        <h2>Counter Mobile Login</h2>
+        {% if error %}<p style="color:#ff5252;">{{ error }}</p>{% endif %}
+        <form method="POST">
+            <input type="password" name="pin" placeholder="Enter Counter PIN (1122)" required>
+            <button type="submit" class="btn btn-done" style="width:100%;">Unlock Live Screen</button>
+        </form>
+    </div>
+    {% else %}
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+        <h2 style="margin:0;">Live Counter Orders</h2>
+        <span style="background:#4caf50; padding:4px 10px; border-radius:12px; font-size:12px;">LIVE (2s)</span>
+    </div>
+    <div id="orders-container">Loading orders...</div>
+
+    <script>
+        let lastMaxId = 0;
+
+        function playBeep() {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(880, ctx.currentTime);
+            osc.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.25);
+        }
+
+        async function fetchOrders() {
+            const res = await fetch("/api/live_orders");
+            const orders = await res.json();
+            const container = document.getElementById("orders-container");
+
+            if (orders.length > 0 && orders[0].id > lastMaxId) {
+                if (lastMaxId !== 0) playBeep();
+                lastMaxId = orders[0].id;
+            }
+
+            if (orders.length === 0) {
+                container.innerHTML = "<p style='color:#888;'>No pending orders right now.</p>";
+                return;
+            }
+
+            container.innerHTML = orders.map(o => `
+                <div class="card ${o.status === 'PREPARING' ? 'preparing' : ''}">
+                    <div style="display:flex; justify-content:space-between;">
+                        <strong style="font-size:20px; color:#ff9800;">TABLE #${o.table_num}</strong>
+                        <span>Order #${o.id} • ${o.created_at}</span>
+                    </div>
+                    <ul style="margin:10px 0; padding-left:20px; font-size:17px;">
+                        ${o.items.map(i => `<li><strong>${i.qty}x</strong> ${i.item_name} (Rs. ${i.qty * i.unit_price})</li>`).join("")}
+                    </ul>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+                        <strong style="font-size:18px; color:#4caf50;">Total: Rs. ${o.total_amount}</strong>
+                        <div>
+                            ${o.status === 'PENDING' ? `<button class="btn btn-prep" onclick="updateOrder(${o.id}, 'PREPARING')">Accept / Cooking</button>` : ''}
+                            <button class="btn btn-done" onclick="updateOrder(${o.id}, 'PAID_DONE')">Paid & Served</button>
+                        </div>
+                    </div>
+                </div>
+            `).join("");
+        }
+
+        async function updateOrder(id, action) {
+            await fetch("/api/update_order", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ order_id: id, action: action })
+            });
+            fetchOrders();
+        }
+
+        fetchOrders();
+        setInterval(fetchOrders, 2000);
+    </script>
+    {% endif %}
+</body>
+</html>

@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dhaba 1 FAST NUCES CFD - Real-Time Ordering & Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+        @keyframes pulse-border {
+            0%, 100% { border-color: #f59e0b; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
+            50% { border-color: #d97706; box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+        }
+        .new-order-pulse { animation: pulse-border 2s infinite; }
+        @media print {
+            body * { visibility: hidden; }
+            #qr-print-area, #qr-print-area * { visibility: visible; }
+            #qr-print-area { position: absolute; left: 0; top: 0; width: 100%; display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 16px !important; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-stone-50 text-slate-900">
+
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Top Navigation & 4-Role Switcher -->
+    <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-lg border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white text-xl shadow-md">
+                        <i class="fa-solid fa-mug-hot"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 id="header-dhaba-name" class="font-extrabold text-base sm:text-lg tracking-tight text-white">Dhaba 1 FAST NUCES CFD</h1>
+                            <span id="dhaba-status-pill" class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">OPEN</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-xs text-slate-400">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span>Cyber-Hardened Live Sync • <strong class="text-amber-400">Software Developed by Konta Brothers</strong></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="md:hidden px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold">
+                    Table #{{ table }}
+                </div>
+            </div>
+
+            <nav class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+                <button onclick="switchRole('student')" id="nav-student" class="role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-amber-500 text-slate-950 shadow-sm">
+                    <i class="fa-solid fa-utensils"></i><span>Student Menu</span>
+                </button>
+                <button onclick="switchRole('counter')" id="nav-counter" class="role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">
+                    <i class="fa-solid fa-mobile-screen-button"></i><span>Counter Live</span>
+                    <span id="counter-badge" class="hidden px-1.5 py-0.5 text-[10px] font-extrabold rounded-full bg-rose-500 text-white">0</span>
+                </button>
+                <button onclick="switchRole('admin')" id="nav-admin" class="role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">
+                    <i class="fa-solid fa-chart-line"></i><span>Dhaba Admin</span>
+                </button>
+                <button onclick="switchRole('owner')" id="nav-owner" class="role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">
+                    <i class="fa-solid fa-shield-halved"></i><span>Owner & QR</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5">
+
+        <!-- VIEW 1: STUDENT TAP-ONLY MENU -->
+        <section id="view-student" class="space-y-6">
+            {% if not valid_qr %}
+            <div class="bg-rose-50 border-2 border-rose-300 rounded-2xl p-6 sm:p-8 text-center space-y-3">
+                <i class="fa-solid fa-triangle-exclamation text-4xl text-rose-600"></i>
+                <h2 class="text-xl font-extrabold text-rose-950">QR Code Verification Failed</h2>
+                <div class="bg-white border border-rose-200 rounded-xl p-3 text-xs sm:text-sm font-mono text-rose-800 max-w-lg mx-auto">
+                    Reason: {{ qr_error }}
+                </div>
+                <p class="text-xs text-slate-600 max-w-md mx-auto">
+                    Make sure your phone is connected to the same Wi-Fi as the Dhaba server (<strong>http://{{ lan_ip }}:5000</strong>) and scan a fresh QR from <strong>Owner &amp; QR</strong>.
+                </p>
+                <a href="/" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Load Table #1 Session</a>
+            </div>
+            {% else %}
+            <div class="bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 rounded-2xl p-4 sm:p-6 text-white shadow-lg flex items-center gap-4">
+                <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/15 border border-white/25 flex flex-col items-center justify-center shrink-0">
+                    <span class="text-[10px] uppercase tracking-widest font-bold text-amber-100">TABLE</span>
+                    <span class="text-2xl sm:text-3xl font-black leading-none">{{ table }}</span>
+                </div>
+                <div>
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/20 text-xs font-medium text-amber-100 mb-1">
+                        <i class="fa-solid fa-qrcode"></i><span>HMAC Verified Table Session</span>
+                    </div>
+                    <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Tap to Order Fresh & Hot</h2>
+                    <p class="text-xs sm:text-sm text-amber-100/90 mt-0.5">Zero typing required—select items below and your order rings directly at the counter.</p>
+                </div>
+            </div>
+
+            <!-- Live Order Progress Stepper for this Table -->
+            <div id="student-live-orders-wrapper" class="hidden space-y-3">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                    Live Order Status for Table #{{ table }}
+                </h3>
+                <div id="student-live-orders-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                <div class="lg:col-span-2 space-y-4">
+                    <div class="flex items-center gap-2 overflow-x-auto pb-1" id="student-category-tabs">
+                        <button onclick="filterCategory('All')" class="cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white shadow-sm whitespace-nowrap">All Items</button>
+                        <button onclick="filterCategory('Chai & Beverages')" class="cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Chai & Beverages</button>
+                        <button onclick="filterCategory('Paratha & Nashta')" class="cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Paratha & Nashta</button>
+                        <button onclick="filterCategory('Snacks & Fast Food')" class="cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Snacks & Fast Food</button>
+                        <button onclick="filterCategory('Desi Meals')" class="cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Desi Meals</button>
+                    </div>
+                    <div id="student-menu-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+                </div>
+
+                <!-- Sticky Cart -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-lg p-5 lg:sticky lg:top-24">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-base">Your Table Cart</h3>
+                            <p class="text-xs text-slate-500">Table #<span class="font-bold text-amber-600">{{ table }}</span></p>
+                        </div>
+                        <button onclick="clearCart()" id="clear-cart-btn" class="hidden text-xs font-semibold text-rose-600">Clear</button>
+                    </div>
+                    <div id="cart-items-container" class="space-y-2.5 max-h-72 overflow-y-auto"></div>
+                    <div class="mt-4 pt-4 border-t border-slate-200">
+                        <div class="flex items-center justify-between text-lg font-black text-slate-900 mb-4">
+                            <span>Total Bill</span>
+                            <span class="text-amber-600">Rs. <span id="cart-total-price">0</span></span>
+                        </div>
+                        <button id="place-order-btn" onclick="placeOrder()" disabled class="w-full py-3.5 px-4 rounded-xl font-extrabold text-sm text-white bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 shadow-md transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-paper-plane"></i><span>Place Order Now</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </section>
+
+        <!-- VIEW 2: COUNTER LIVE SCREEN -->
+        <section id="view-counter" class="hidden space-y-5">
+            <div id="counter-lock" class="max-w-md mx-auto bg-white rounded-2xl p-8 border border-slate-200 shadow-lg text-center my-8">
+                <h2 class="text-xl font-extrabold text-slate-900">Counter Mobile Screen</h2>
+                <p class="text-xs text-slate-500 mt-1 mb-5">Enter Counter Staff PIN</p>
+                <div class="flex gap-2 max-w-xs mx-auto">
+                    <input type="password" id="counter-pin" placeholder="PIN" onkeydown="if(event.key==='Enter') unlockRole('counter')" class="w-full px-4 py-2.5 text-center font-bold rounded-xl border border-slate-300">
+                    <button onclick="unlockRole('counter')" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm">Unlock</button>
+                </div>
+            </div>
+
+            <div id="counter-content" class="hidden space-y-5">
+                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Live Counter Order Queue</h2>
+                        <p class="text-xs text-slate-500">Auto-refreshes every 2 seconds with audio chime.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="toggleSound()" id="sound-btn" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                            <i class="fa-solid fa-volume-high mr-1"></i> Chime ON
+                        </button>
+                        <button onclick="setCounterFilter('active')" id="tab-active" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white">Active</button>
+                        <button onclick="setCounterFilter('completed')" id="tab-completed" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">History</button>
+                    </div>
+                </div>
+                <div id="counter-orders-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </div>
+        </section>
+
+        <!-- VIEW 3: DHABA ADMIN & TRANSPARENT LEDGER -->
+        <section id="view-admin" class="hidden space-y-6">
+            <div id="admin-lock" class="max-w-md mx-auto bg-white rounded-2xl p-8 border border-slate-200 shadow-lg text-center my-8">
+                <h2 class="text-xl font-extrabold text-slate-900">Dhaba Admin & Sales Ledger</h2>
+                <p class="text-xs text-slate-500 mt-1 mb-5">Enter Admin PIN</p>
+                <div class="flex gap-2 max-w-xs mx-auto">
+                    <input type="password" id="admin-pin" placeholder="PIN" onkeydown="if(event.key==='Enter') unlockRole('admin')" class="w-full px-4 py-2.5 text-center font-bold rounded-xl border border-slate-300">
+                    <button onclick="unlockRole('admin')" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm">Unlock</button>
+                </div>
+            </div>
+
+            <div id="admin-content" class="hidden space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900">Transparent Sales & Menu Control</h2>
+                        <p class="text-xs text-slate-500">Exact item-by-item quantity sold & verified rupee revenue.</p>
+                    </div>
+                    <a href="/api/admin/export_csv" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
+                        <i class="fa-solid fa-file-csv mr-1"></i> Export CSV Ledger
+                    </a>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                        <div class="text-xs font-bold uppercase text-slate-400">Collected Revenue (Paid)</div>
+                        <div class="text-3xl font-black text-emerald-600 mt-1">Rs. <span id="kpi-rev">0</span></div>
+                    </div>
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                        <div class="text-xs font-bold uppercase text-slate-400">Completed Orders</div>
+                        <div class="text-3xl font-black text-slate-900 mt-1" id="kpi-comp">0</div>
+                    </div>
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                        <div class="text-xs font-bold uppercase text-slate-400">Cancelled Orders</div>
+                        <div class="text-3xl font-black text-rose-600 mt-1" id="kpi-canc">0</div>
+                    </div>
+                </div>
+
+                <!-- Item-Wise Transparency Table -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="p-4 border-b border-slate-100 font-extrabold text-slate-900">Exact Quantity Sold Per Item (Completed Orders)</div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+                                    <th class="py-3 px-4">Item Name</th>
+                                    <th class="py-3 px-4">Category</th>
+                                    <th class="py-3 px-4 text-right">Current Price</th>
+                                    <th class="py-3 px-4 text-right">Total Qty Sold</th>
+                                    <th class="py-3 px-4 text-right">Total Revenue (Rs.)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-ledger-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Menu & Price Editor -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                    <h3 class="font-extrabold text-slate-900">Live Menu & Price Manager</h3>
+                    <form onsubmit="addMenuItem(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <input type="text" id="new-name" placeholder="Item Name" required class="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
+                        <select id="new-cat" class="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
+                            <option value="Chai & Beverages">Chai & Beverages</option>
+                            <option value="Paratha & Nashta">Paratha & Nashta</option>
+                            <option value="Snacks & Fast Food">Snacks & Fast Food</option>
+                            <option value="Desi Meals">Desi Meals</option>
+                        </select>
+                        <input type="number" id="new-price" placeholder="Price (Rs.)" min="1" required class="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
+                        <button type="submit" class="py-2 px-4 rounded-lg bg-amber-600 text-white font-bold text-sm">+ Add Item</button>
+                    </form>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+                                    <th class="py-3 px-4">Item</th>
+                                    <th class="py-3 px-4">Category</th>
+                                    <th class="py-3 px-4">Price (Rs.)</th>
+                                    <th class="py-3 px-4">Stock</th>
+                                    <th class="py-3 px-4 text-right">Delete</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-menu-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 4: OWNER MASTER CONTROL & SIGNED QR GENERATOR -->
+        <section id="view-owner" class="hidden space-y-6">
+            <div id="owner-lock" class="max-w-md mx-auto bg-white rounded-2xl p-8 border border-slate-200 shadow-lg text-center my-8">
+                <h2 class="text-xl font-extrabold text-slate-900">Technical Owner Control</h2>
+                <p class="text-xs text-slate-500 mt-1 mb-5">Enter Master Owner PIN</p>
+                <div class="flex gap-2 max-w-xs mx-auto">
+                    <input type="password" id="owner-pin" placeholder="Owner PIN" onkeydown="if(event.key==='Enter') unlockRole('owner')" class="w-full px-4 py-2.5 text-center font-bold rounded-xl border border-slate-300">
+                    <button onclick="unlockRole('owner')" class="px-5 py-2.5 rounded-xl bg-amber-600 text-white font-bold text-sm">Access</button>
+                </div>
+            </div>
+
+            <div id="owner-content" class="hidden space-y-6">
+                <div class="bg-slate-900 text-white rounded-2xl p-6 shadow-lg flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-xl font-extrabold">Master System Settings & Signed Table QRs</h2>
+                        <p class="text-xs text-slate-400">Every QR includes an HMAC cryptographic signature so students cannot spoof table URLs.</p>
+                    </div>
+                    <button onclick="lockSystem()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 border border-slate-700">Lock All Panels</button>
+                </div>
+
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Dhaba Display Name</label>
+                        <input type="text" id="set-name" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Total Tables</label>
+                        <input type="number" id="set-tables" min="1" max="50" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+                    </div>
+                    <div class="flex items-end gap-2">
+                        <button onclick="saveOwnerSettings()" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 text-white text-xs font-bold">Save Settings</button>
+                        <button id="toggle-open-btn" onclick="toggleDhabaStatus()" class="py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold">OPEN</button>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                        <h3 class="font-extrabold text-slate-900">Printable Signed Table QR Cards</h3>
+                        <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">
+                            <i class="fa-solid fa-print mr-1"></i> Print All QR Cards
+                        </button>
+                    </div>
+                    <div id="qr-print-area" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const TABLE_NUM = {{ table }};
+        const TABLE_SIG = "{{ sig }}";
+        let state = {
+            menu: [],
+            cart: {},
+            category: 'All',
+            settings: { dhabaName: 'Dhaba 1 FAST NUCES CFD', isOpen: true, tableCount: 12 },
+            roles: { counter: false, admin: false, owner: false },
+            counterFilter: 'active',
+            soundOn: true,
+            lastOrderId: 0
+        };
+
+        function toast(msg, ok = true) {
+            const c = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            el.className = `px-4 py-3 rounded-xl shadow-xl text-xs font-bold text-white ${ok ? 'bg-slate-900 border border-emerald-500' : 'bg-rose-900 border border-rose-500'}`;
+            el.textContent = msg;
+            c.appendChild(el);
+            setTimeout(() => el.remove(), 3200);
+        }
+
+        function chime() {
+            if (!state.soundOn || typeof Tone === 'undefined') return;
+            try {
+                Tone.start();
+                const synth = new Tone.Synth().toDestination();
+                const now = Tone.now();
+                synth.triggerAttackRelease('C5', '8n', now);
+                synth.triggerAttackRelease('E5', '8n', now + 0.15);
+                synth.triggerAttackRelease('G5', '4n', now + 0.30);
+            } catch (e) {}
+        }
+
+        function toggleSound() {
+            state.soundOn = !state.soundOn;
+            document.getElementById('sound-btn').innerHTML = state.soundOn
+                ? '<i class="fa-solid fa-volume-high mr-1"></i> Chime ON'
+                : '<i class="fa-solid fa-volume-xmark mr-1"></i> Chime OFF';
+            if (state.soundOn) chime();
+        }
+
+        function switchRole(role) {
+            ['student', 'counter', 'admin', 'owner'].forEach(r => {
+                document.getElementById(`view-${r}`).classList.toggle('hidden', r !== role);
+                document.getElementById(`nav-${r}`).className = r === role
+                    ? 'role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-amber-500 text-slate-950 shadow-sm'
+                    : 'role-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-300 hover:bg-slate-800';
+            });
+            refreshRoleViews();
+        }
+
+        async function unlockRole(role) {
+            const pin = document.getElementById(`${role}-pin`).value;
+            const res = await fetch('/api/unlock', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ role, pin })
+            });
+            if (res.ok) {
+                state.roles[role] = true;
+                if (role === 'owner') { state.roles.admin = true; state.roles.counter = true; }
+                if (role === 'admin') { state.roles.counter = true; }
+                toast('Panel Unlocked');
+                refreshRoleViews();
+            } else {
+                toast('Wrong PIN', false);
+            }
+        }
+
+        async function lockSystem() {
+            await fetch('/api/lock', { method: 'POST' });
+            state.roles = { counter: false, admin: false, owner: false };
+            refreshRoleViews();
+            toast('All panels locked');
+        }
+
+        function refreshRoleViews() {
+            ['counter', 'admin', 'owner'].forEach(r => {
+                const unlocked = state.roles[r];
+                document.getElementById(`${r}-lock`).classList.toggle('hidden', unlocked);
+                document.getElementById(`${r}-content`).classList.toggle('hidden', !unlocked);
+            });
+            if (state.roles.counter) fetchCounterOrders();
+            if (state.roles.admin) fetchAdminLedger();
+            if (state.roles.owner) loadOwnerQRs();
+        }
+
+        async function bootstrap() {
+            const res = await fetch(`/api/bootstrap?table=${TABLE_NUM}`);
+            const data = await res.json();
+            state.menu = data.menu;
+            state.settings = data.settings;
+            state.roles = data.roles;
+
+            document.getElementById('header-dhaba-name').textContent = state.settings.dhabaName;
+            document.getElementById('set-name').value = state.settings.dhabaName;
+            document.getElementById('set-tables').value = state.settings.tableCount;
+            const pill = document.getElementById('dhaba-status-pill');
+            pill.textContent = state.settings.isOpen ? 'OPEN' : 'CLOSED';
+            pill.className = state.settings.isOpen
+                ? 'px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                : 'px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30';
+
+            renderMenu();
+            renderCart();
+            renderStudentProgress(data.tableOrders);
+            renderAdminMenu();
+            refreshRoleViews();
+        }
+
+        function filterCategory(cat) {
+            state.category = cat;
+            document.querySelectorAll('.cat-pill').forEach(b => {
+                const active = (b.textContent.trim() === cat) || (cat === 'All' && b.textContent.trim() === 'All Items');
+                b.className = active
+                    ? 'cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white shadow-sm whitespace-nowrap'
+                    : 'cat-pill px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white text-slate-700 border border-slate-200 whitespace-nowrap';
+            });
+            renderMenu();
+        }
+
+        function renderMenu() {
+            const grid = document.getElementById('student-menu-grid');
+            if (!grid) return;
+            const list = state.category === 'All' ? state.menu : state.menu.filter(m => m.category === state.category);
+            grid.innerHTML = list.map(m => {
+                const q = state.cart[m.id] || 0;
+                return `
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between ${m.available ? '' : 'opacity-55'}">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase text-slate-400">${m.category}</span>
+                        <h4 class="font-extrabold text-slate-900 text-base">${m.name}</h4>
+                        <p class="text-xs text-slate-500 mt-1">${m.desc || ''}</p>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                        <div class="font-black text-base"><span class="text-xs text-amber-600">Rs.</span> ${m.price}</div>
+                        ${!m.available ? '<span class="text-xs font-bold text-rose-600">Sold Out</span>' :
+                          q === 0 ? `<button onclick="adjCart(${m.id}, 1)" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border border-amber-200 transition">+ Add</button>` :
+                          `<div class="flex items-center gap-2 bg-slate-900 text-white rounded-xl p-1">
+                             <button onclick="adjCart(${m.id}, -1)" class="w-7 h-7 rounded-lg bg-slate-800 font-bold">-</button>
+                             <span class="w-5 text-center text-xs font-extrabold">${q}</span>
+                             <button onclick="adjCart(${m.id}, 1)" class="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 font-bold">+</button>
+                           </div>`}
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function adjCart(id, delta) {
+            const next = Math.max(0, Math.min(20, (state.cart[id] || 0) + delta));
+            if (next === 0) delete state.cart[id]; else state.cart[id] = next;
+            renderMenu();
+            renderCart();
+        }
+
+        function clearCart() { state.cart = {}; renderMenu(); renderCart(); }
+
+        function renderCart() {
+            const box = document.getElementById('cart-items-container');
+            if (!box) return;
+            let total = 0, html = '';
+            Object.entries(state.cart).forEach(([id, qty]) => {
+                const item = state.menu.find(m => m.id == id);
+                if (!item) return;
+                total += item.price * qty;
+                html += `<div class="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl text-xs">
+                    <span class="font-bold">${qty}× ${item.name}</span>
+                    <span class="font-extrabold">Rs. ${item.price * qty}</span>
+                </div>`;
+            });
+            box.innerHTML = html || '<p class="text-center text-xs text-slate-400 py-6">Tap "+ Add" on items to build your order</p>';
+            document.getElementById('cart-total-price').textContent = total;
+            document.getElementById('place-order-btn').disabled = (total === 0);
+            document.getElementById('clear-cart-btn').classList.toggle('hidden', total === 0);
+        }
+
+        async function placeOrder() {
+            const items = Object.entries(state.cart).map(([id, qty]) => ({ id: parseInt(id), qty }));
+            const res = await fetch('/api/place_order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ table: TABLE_NUM, sig: TABLE_SIG, items })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                state.cart = {};
+                toast(`Order ${data.orderCode} sent to Counter! (Rs. ${data.total})`);
+                bootstrap();
+            } else {
+                toast(data.error || 'Failed to place order', false);
+            }
+        }
+
+        function renderStudentProgress(orders) {
+            const wrap = document.getElementById('student-live-orders-wrapper');
+            const list = document.getElementById('student-live-orders-list');
+            if (!wrap || !orders || orders.length === 0) return;
+            wrap.classList.remove('hidden');
+            const steps = ['Pending', 'Preparing', 'Ready', 'Completed'];
+            list.innerHTML = orders.map(o => {
+                const idx = steps.indexOf(o.status);
+                return `
+                <div class="bg-white rounded-2xl p-4 border-2 border-amber-200 shadow-sm">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="px-2.5 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">${o.order_code}</span>
+                        <span class="text-xs font-bold text-amber-700">${o.status}</span>
+                    </div>
+                    <div class="text-xs text-slate-700 mb-3">${o.items.map(i => `${i.qty}× ${i.name}`).join(', ')} <strong>(Rs. ${o.total_amount})</strong></div>
+                    <div class="grid grid-cols-4 gap-1.5">
+                        ${steps.map((s, i) => `<div><div class="h-1.5 rounded-full ${i <= idx ? 'bg-emerald-500' : 'bg-slate-200'} mb-1"></div><div class="text-[10px] text-center font-bold ${i <= idx ? 'text-emerald-700' : 'text-slate-400'}">${s}</div></div>`).join('')}
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function setCounterFilter(f) { state.counterFilter = f; fetchCounterOrders(); }
+
+        async function fetchCounterOrders() {
+            if (!state.roles.counter) return;
+            const res = await fetch('/api/orders');
+            if (!res.ok) return;
+            const orders = await res.json();
+            const active = orders.filter(o => ['Pending', 'Preparing', 'Ready'].includes(o.status));
+            const history = orders.filter(o => ['Completed', 'Cancelled'].includes(o.status));
+
+            if (active.length > 0 && active[0].id > state.lastOrderId) {
+                if (state.lastOrderId !== 0) chime();
+                state.lastOrderId = active[0].id;
+            }
+
+            const badge = document.getElementById('counter-badge');
+            badge.textContent = active.length;
+            badge.classList.toggle('hidden', active.length === 0);
+
+            const list = state.counterFilter === 'active' ? active : history;
+            document.getElementById('counter-orders-grid').innerHTML = list.map(o => `
+                <div class="bg-white rounded-2xl border-2 ${o.status === 'Pending' ? 'border-amber-500 new-order-pulse' : 'border-slate-200'} p-4 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <div class="flex justify-between items-center border-b border-slate-100 pb-2.5">
+                            <span class="px-3 py-1 rounded-xl bg-slate-900 text-amber-400 font-black text-sm">${Number(o.table_num) === 99 ? `<span class="px-2 py-0.5 rounded bg-purple-600 text-white text-xs font-black">GIRLS HOSTEL</span> <span class="text-xs font-bold text-purple-800">${o.delivery_note || "Main Gate"}</span>` : `TABLE #${o.table_num}`}</span>
+                            <span class="text-xs font-bold text-slate-500">${o.order_code} • ${o.status}</span>
+                        </div>
+                        <ul class="py-3 space-y-1 text-sm">
+                            ${o.items.map(i => `<li class="flex justify-between"><span><strong class="text-amber-700">${i.qty}×</strong> ${i.name}</span><span>Rs. ${i.qty * i.price}</span></li>`).join('')}
+                        </ul>
+                    </div>
+                    <div class="pt-2 border-t border-slate-100">
+                        <div class="flex justify-between font-black text-base mb-3"><span>Total</span><span>Rs. ${o.total_amount}</span></div>
+                        ${state.counterFilter === 'active' ? `
+                        <div class="grid grid-cols-2 gap-2">
+                            ${o.status === 'Pending' ? `<button onclick="setOrderStatus(${o.id}, 'Preparing')" class="col-span-2 py-2 rounded-xl bg-amber-500 font-extrabold text-xs">Accept & Prepare</button>` : ''}
+                            ${o.status === 'Preparing' ? `<button onclick="setOrderStatus(${o.id}, 'Ready')" class="col-span-2 py-2 rounded-xl bg-blue-600 text-white font-extrabold text-xs">Mark Ready</button> <button onclick="markFakeOrder(\'${o.id}\')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-extrabold hover:bg-rose-700 shadow-sm ml-1"><i class="fa-solid fa-ban mr-1"></i>Fake &amp; Ban</button> <button onclick="markFakeOrder(\'${o.id}\')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-extrabold hover:bg-rose-700 shadow-sm ml-1"><i class="fa-solid fa-ban mr-1"></i>Fake &amp; Ban</button>` : ''}
+                            <button onclick="setOrderStatus(${o.id}, 'Completed')" class="py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Paid & Done</button>
+                            <button onclick="setOrderStatus(${o.id}, 'Cancelled')" class="py-2 rounded-xl bg-rose-100 text-rose-700 font-bold text-xs">Cancel</button> <button onclick="markFakeOrder('${o.id}')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-extrabold hover:bg-rose-700 shadow-sm ml-1"><i class="fa-solid fa-ban mr-1"></i>Fake &amp; Ban</button>
+                        </div>` : ''}
+                    </div>
+                </div>
+            `).join('') || '<p class="text-slate-400 text-sm">No orders in this tab.</p>';
+        }
+
+        async function setOrderStatus(order_id, status) {
+            await fetch('/api/orders/status', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order_id, status })
+            });
+            fetchCounterOrders();
+            if (state.roles.admin) fetchAdminLedger();
+        }
+
+        async function fetchAdminLedger() {
+            if (!state.roles.admin) return;
+            const res = await fetch('/api/admin/ledger');
+            if (!res.ok) return;
+            const data = await res.json();
+            document.getElementById('kpi-rev').textContent = data.totals.totalRevenue;
+            document.getElementById('kpi-comp').textContent = data.totals.completedOrders;
+            document.getElementById('kpi-canc').textContent = data.totals.cancelledOrders;
+
+            document.getElementById('admin-ledger-body').innerHTML = data.itemSales.map(r => `
+                <tr>
+                    <td class="py-3 px-4 font-bold">${r.name}</td>
+                    <td class="py-3 px-4 text-xs text-slate-500">${r.category}</td>
+                    <td class="py-3 px-4 text-right">Rs. ${r.currentPrice}</td>
+                    <td class="py-3 px-4 text-right font-extrabold text-amber-700">${r.qtySold}</td>
+                    <td class="py-3 px-4 text-right font-black text-emerald-700">Rs. ${r.revenue}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderAdminMenu() {
+            document.getElementById('admin-menu-body').innerHTML = state.menu.map(m => `
+                <tr>
+                    <td class="py-2.5 px-4 font-bold">${m.name}</td>
+                    <td class="py-2.5 px-4 text-xs">${m.category}</td>
+                    <td class="py-2.5 px-4"><input type="number" value="${m.price}" onchange="menuAction('price', ${m.id}, this.value)" class="w-20 px-2 py-1 border rounded-lg font-bold"></td>
+                    <td class="py-2.5 px-4"><button onclick="menuAction('stock', ${m.id}, ${m.available ? 0 : 1})" class="px-3 py-1 rounded-full text-xs font-bold ${m.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${m.available ? 'In Stock' : 'Sold Out'}</button></td>
+                    <td class="py-2.5 px-4 text-right"><button onclick="menuAction('delete', ${m.id})" class="text-rose-600 font-bold text-xs">Delete</button></td>
+                </tr>
+            `).join('');
+        }
+
+        async function addMenuItem(e) {
+            e.preventDefault();
+            await fetch('/api/admin/menu', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'add',
+                    name: document.getElementById('new-name').value,
+                    category: document.getElementById('new-cat').value,
+                    price: document.getElementById('new-price').value
+                })
+            });
+            document.getElementById('new-name').value = '';
+            document.getElementById('new-price').value = '';
+            toast('Menu item added');
+            bootstrap();
+        }
+
+        async function menuAction(action, id, val) {
+            const payload = { action, id };
+            if (action === 'price') payload.price = val;
+            if (action === 'stock') payload.available = val;
+            await fetch('/api/admin/menu', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            toast('Menu updated');
+            bootstrap();
+        }
+
+        async function loadOwnerQRs() {
+            const res = await fetch('/api/owner/qr_tokens');
+            if (!res.ok) return;
+            const tokens = await res.json();
+            const area = document.getElementById('qr-print-area');
+            area.innerHTML = '';
+            tokens.forEach(t => {
+                const card = document.createElement('div');
+                card.className = 'bg-stone-50 border-2 border-slate-200 rounded-2xl p-4 flex flex-col items-center text-center';
+                card.innerHTML = `
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-amber-700">Software Developed by Konta Brothers</div>
+                    <div class="text-xs font-extrabold text-slate-800 mt-0.5">Dhaba 1 FAST NUCES CFD</div>
+                    <div class="text-lg font-black text-slate-900 mb-2">TABLE #${t.table}</div>
+                    <div id="qr-${t.table}" class="bg-white p-2 rounded-xl border mb-2 min-h-[136px] flex items-center justify-center"></div>
+                    <div class="text-[10px] font-mono text-slate-500 break-all mb-2 select-all">${t.url}</div>
+                    <a href="${t.url}" class="w-full py-2 px-3 rounded-xl bg-amber-600 text-white text-xs font-bold print:hidden">Open Table #${t.table}</a>
+                `;
+                area.appendChild(card);
+                const box = document.getElementById(`qr-${t.table}`);
+                if (typeof QRCode !== 'undefined') {
+                    new QRCode(box, { text: t.url, width: 120, height: 120 });
+                } else {
+                    box.innerHTML = `<span class="text-xs text-rose-600 font-bold">Offline CDN: Copy link below</span>`;
+                }
+            });
+        }
+
+        async function saveOwnerSettings() {
+            await fetch('/api/owner/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    dhabaName: document.getElementById('set-name').value,
+                    tableCount: document.getElementById('set-tables').value
+                })
+            });
+            toast('Settings saved');
+            bootstrap();
+        }
+
+        async function toggleDhabaStatus() {
+            await fetch('/api/owner/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ isOpen: !state.settings.isOpen })
+            });
+            bootstrap();
+        }
+
+        bootstrap();
+        const evtSource = new EventSource('/api/stream');
+        evtSource.onmessage = () => {
+            if (state.roles.counter) fetchCounterOrders();
+            if (state.roles.admin) fetchAdminLedger();
+            fetch(`/api/bootstrap?table=${TABLE_NUM}`).then(r => r.json()).then(d => {
+                state.menu = d.menu;
+                state.settings = d.settings;
+                renderMenu();
+                renderStudentProgress(d.tableOrders);
+            });
+        };
+    </script>
+
+    <footer class="bg-slate-900 text-slate-400 border-t border-slate-800 py-4 px-4 text-center text-xs mt-auto">
+        <p class="font-semibold text-slate-200">Software Developed by <span class="text-amber-400 font-extrabold">Konta Brothers</span></p>
+        <p class="text-[11px] text-slate-500 mt-0.5">Uni Dhaba QR Ordering &amp; Transparent Management System</p>
+    </footer>
+
+<div class="bg-slate-900 text-white rounded-2xl p-5 mt-6 border border-slate-700">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+            <h3 class="text-base font-extrabold text-rose-400"><i class="fa-solid fa-shield-virus mr-2"></i>Live Anti-Fake Shield &amp; Blocked Attempts</h3>
+            <p class="text-xs text-slate-400">Real-time log of rejected prank orders and permanently banned phones</p>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="loadSecurityFeed()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">Refresh Log</button>
+            <button onclick="unbanAllDevices()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-bold">Unban All</button>
+        </div>
+    </div>
+    <div class="grid md:grid-cols-2 gap-4 text-xs">
+        <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800">
+            <div class="font-bold text-amber-400 mb-2">Permanently Banned Phones (<span id="ban-count">0</span>)</div>
+            <div id="banned-list" class="space-y-1.5 max-h-48 overflow-y-auto font-mono text-[11px] text-slate-300"></div>
+        </div>
+        <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800">
+            <div class="font-bold text-rose-400 mb-2">Blocked Fake Order Attempts</div>
+            <div id="blocked-log-list" class="space-y-1.5 max-h-48 overflow-y-auto font-mono text-[11px] text-slate-300"></div>
+        </div>
+    </div>
+</div>
+<script>
+async function loadSecurityFeed() {
+    const res = await fetch("/api/owner/security_feed");
+    if (!res.ok) return;
+    const data = await res.json();
+    document.getElementById("ban-count").textContent = data.bans.length;
+    document.getElementById("banned-list").innerHTML = data.bans.length
+        ? data.bans.map(b => `<div class="p-2 rounded bg-slate-900 border border-rose-900/50"><span class="text-rose-400 font-bold">${b.client_id}</span><br><span class="text-slate-400">${b.reason}</span></div>`).join("")
+        : '<div class="text-slate-500">No banned devices yet.</div>';
+    document.getElementById("blocked-log-list").innerHTML = data.logs.length
+        ? data.logs.map(l => `<div class="p-2 rounded bg-slate-900 border border-slate-800"><span class="text-amber-300">[${l.created_at}] Table #${l.table_num}</span> • <span class="text-rose-400 font-bold">${l.reason}</span><br><span class="text-slate-500">IP: ${l.client_ip} | ID: ${l.device_id || "N/A"}</span></div>`).join("")
+        : '<div class="text-slate-500">No blocked attempts recorded yet.</div>';
+}
+async function unbanAllDevices() {
+    if (!confirm("Clear all permanently banned devices?")) return;
+    await fetch("/api/owner/unban_all", { method: "POST" });
+    loadSecurityFeed();
+}
+setInterval(() => { if (document.getElementById("banned-list")) loadSecurityFeed(); }, 5000);
+</script>
+
+</body>
+</html>

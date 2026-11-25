@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Uni Dhaba - Table {{ table }}</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #121212; color: #fff; margin: 0; padding: 15px 15px 90px; }
+        .header { background: #1f1f1f; padding: 15px; border-radius: 10px; border-left: 5px solid #ff9800; margin-bottom: 15px; }
+        .item-card { background: #1e1e1e; padding: 14px; border-radius: 10px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .price { color: #4caf50; font-weight: bold; }
+        .controls { display: flex; align-items: center; gap: 12px; }
+        button.qty-btn { width: 36px; height: 36px; border-radius: 50%; border: none; font-size: 20px; font-weight: bold; cursor: pointer; }
+        .minus { background: #333; color: #fff; }
+        .plus { background: #ff9800; color: #000; }
+        .footer-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #1f1f1f; padding: 15px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #333; }
+        .order-btn { background: #4caf50; color: #fff; border: none; padding: 12px 24px; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        .order-btn:disabled { background: #555; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h2 style="margin:0;">Uni Dhaba Menu</h2>
+        <p style="margin:5px 0 0; color:#bbb;">Verified Table #{{ table }} • Tap + to select</p>
+    </div>
+
+    {% for item in items %}
+    <div class="item-card">
+        <div>
+            <div style="font-size:17px; font-weight:600;">{{ item.name }}</div>
+            <div style="font-size:12px; color:#aaa;">{{ item.category }}</div>
+            <div class="price">Rs. {{ item.price }}</div>
+        </div>
+        <div class="controls">
+            <button class="qty-btn minus" onclick="updateQty({{ item.id }}, {{ item.price }}, -1)">-</button>
+            <span id="qty-{{ item.id }}" style="font-size:18px; min-width:20px; text-align:center;">0</span>
+            <button class="qty-btn plus" onclick="updateQty({{ item.id }}, {{ item.price }}, 1)">+</button>
+        </div>
+    </div>
+    {% endfor %}
+
+    <div class="footer-bar">
+        <div>
+            <div style="font-size:13px; color:#aaa;">Total Bill</div>
+            <div style="font-size:20px; font-weight:bold; color:#4caf50;">Rs. <span id="total">0</span></div>
+        </div>
+        <button id="submitBtn" class="order-btn" onclick="submitOrder()" disabled>Place Order</button>
+    </div>
+
+    <script>
+        const cart = {};
+        const prices = {};
+        const TABLE_NUM = {{ table }};
+        const TABLE_SIG = "{{ sig }}";
+
+        function updateQty(id, price, delta) {
+            prices[id] = price;
+            cart[id] = Math.max(0, Math.min(20, (cart[id] || 0) + delta));
+            document.getElementById(`qty-${id}`).innerText = cart[id];
+            recalc();
+        }
+
+        function recalc() {
+            let total = 0;
+            for (const [id, qty] of Object.entries(cart)) {
+                total += qty * prices[id];
+            }
+            document.getElementById("total").innerText = total;
+            document.getElementById("submitBtn").disabled = (total === 0);
+        }
+
+        async function submitOrder() {
+            const items = [];
+            for (const [id, qty] of Object.entries(cart)) {
+                if (qty > 0) items.push({ id: parseInt(id), qty: qty });
+            }
+            const btn = document.getElementById("submitBtn");
+            btn.disabled = true;
+            btn.innerText = "Sending...";
+
+            const res = await fetch("/api/place_order", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ table: TABLE_NUM, sig: TABLE_SIG, items: items })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(`Order #${data.order_id} Confirmed! Total: Rs. ${data.total}. Pay at counter or when served.`);
+                location.reload();
+            } else {
+                alert(data.error || "Error placing order");
+                btn.disabled = false;
+                btn.innerText = "Place Order";
+            }
+        }
+    </script>
+</body>
+</html>

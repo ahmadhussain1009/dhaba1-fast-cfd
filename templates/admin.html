@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Owner Master Control & Ledger</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #0d1117; color: #e6edf3; margin: 0; padding: 20px; }
+        .login-box { max-width: 320px; margin: 80px auto; background: #161b22; padding: 25px; border-radius: 10px; text-align: center; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
+        .stat { background: #161b22; padding: 18px; border-radius: 8px; border: 1px solid #30363d; }
+        table { width: 100%; border-collapse: collapse; background: #161b22; margin-bottom: 25px; }
+        th, td { padding: 10px; border: 1px solid #30363d; text-align: left; }
+        th { background: #21262d; }
+        input, select { padding: 6px; background: #0d1117; color: #fff; border: 1px solid #30363d; border-radius: 4px; }
+        button { padding: 6px 12px; background: #238636; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    {% if locked %}
+    <div class="login-box">
+        <h2>Owner Master Control</h2>
+        {% if error %}<p style="color:#ff5252;">{{ error }}</p>{% endif %}
+        <form method="POST">
+            <input type="password" name="pin" placeholder="Owner PIN (998877)" required style="width:90%; padding:10px; margin-bottom:10px;">
+            <button type="submit" style="width:100%; padding:10px;">Access Master Panel</button>
+        </form>
+    </div>
+    {% else %}
+    <h1>Owner Master Dashboard (Full Transparency)</h1>
+
+    <div class="grid">
+        <div class="stat">
+            <div style="color:#8b949e;">Collected Cash (Paid)</div>
+            <div style="font-size:26px; font-weight:bold; color:#3fb950;">Rs. {{ totals.collected_cash }}</div>
+        </div>
+        <div class="stat">
+            <div style="color:#8b949e;">Pending at Tables</div>
+            <div style="font-size:26px; font-weight:bold; color:#d29922;">Rs. {{ totals.pending_cash }}</div>
+        </div>
+        <div class="stat">
+            <div style="color:#8b949e;">Total Orders Placed</div>
+            <div style="font-size:26px; font-weight:bold;">{{ totals.total_orders }}</div>
+        </div>
+    </div>
+
+    <h2>Exact Item-Wise Sales Breakdown (Paid Orders)</h2>
+    <table>
+        <tr><th>Menu Item</th><th>Total Quantity Sold</th><th>Total Revenue (Rs.)</th></tr>
+        {% for s in item_sales %}
+        <tr>
+            <td>{{ s.item_name }}</td>
+            <td><strong>{{ s.total_qty }}</strong></td>
+            <td>Rs. {{ s.total_cash }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <h2>Menu & Price Editor</h2>
+    <form action="/admin/menu/add" method="POST" style="margin-bottom:15px;">
+        <input type="text" name="name" placeholder="New Item Name" required>
+        <input type="text" name="category" placeholder="Category (e.g. Paratha)" required>
+        <input type="number" name="price" placeholder="Price (Rs)" required>
+        <button type="submit">+ Add Item</button>
+    </form>
+
+    <table>
+        <tr><th>ID</th><th>Item Name</th><th>Category</th><th>Price (Rs.)</th><th>Status</th><th>Save</th></tr>
+        {% for m in menu %}
+        <tr>
+            <form action="/admin/menu/update" method="POST">
+                <input type="hidden" name="id" value="{{ m.id }}">
+                <td>{{ m.id }}</td>
+                <td>{{ m.name }}</td>
+                <td>{{ m.category }}</td>
+                <td><input type="number" name="price" value="{{ m.price }}" style="width:80px;"></td>
+                <td>
+                    <select name="available">
+                        <option value="1" {% if m.available == 1 %}selected{% endif %}>In Stock</option>
+                        <option value="0" {% if m.available == 0 %}selected{% endif %}>Out of Stock</option>
+                    </select>
+                </td>
+                <td><button type="submit">Update</button></td>
+            </form>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <h2>Generated Table QR Codes (Saved in /qr_codes/ folder)</h2>
+    <p style="color:#8b949e;">Print the PNG images from <code>dhaba-system/qr_codes/</code> and paste them on each table.</p>
+    <table>
+        <tr><th>Table #</th><th>Signed URL (Click to Test)</th></tr>
+        {% for q in qr_links %}
+        <tr>
+            <td>Table {{ q.table }}</td>
+            <td><a href="{{ q.url }}" target="_blank" style="color:#58a6ff;">{{ q.url }}</a></td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% endif %}
+</body>
+</html>
