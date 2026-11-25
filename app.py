@@ -182,8 +182,8 @@ def init_db():
         defaults = {
             "dhaba_name": "Dhaba 1 FAST NUCES CFD", "campus_name": "FAST NUCES Chiniot-Faisalabad",
             "is_open": "1", "table_count": "12",
-            "counter_pin": hash_pin("1234"), "admin_pin": hash_pin("1234"),
-            "owner_pin": hash_pin("1234"), "faculty_key": hash_pin("FAST786"),
+            "counter_pin": hash_pin("Dhaba@Cnt26"), "admin_pin": hash_pin("Konta#Adm26"),
+            "owner_pin": hash_pin("Owner$Fast26"), "faculty_key": hash_pin("Prof@Fast26"),
             "jazzcash_number": encrypt_field("0300-0000000"), "jazzcash_title": encrypt_field("Dhaba 1 FAST CFD"),
             "totp_enabled": "0", "totp_secret": encrypt_field(generate_totp_secret()),
             "geofence_enabled": "0", "campus_lat": "31.6015", "campus_lon": "73.0358", "campus_radius_m": "1200",
