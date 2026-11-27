@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Operations Portal — Konta Brothers</title>
+<link rel="stylesheet" href="/static/app.css?v=32">
+</head>
+<body class="staff-dark">
+<main class="container">
+  <form id="login-form" class="card login-box stack">
+    <div class="brand-row">
+      <span class="cup-badge"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg></span>
+      <div>
+        <div class="card-title">Konta Brothers Dhaba OS</div>
+        <div class="sub">Stealth Staff &amp; Owner Access</div>
+      </div>
+    </div>
+    <div>
+      <label>Choose Workspace</label>
+      <select id="sel-role">
+        <option value="owner">Master Owner Vault (All Panels + Security + CSVs)</option>
+        <option value="admin">Admin &amp; Dhaba Finance (Menu + Profit + CSVs + Counter)</option>
+        <option value="counter">Counter Live Queue (Orders + Print + Ban)</option>
+      </select>
+    </div>
+    <div>
+      <label>Passphrase</label>
+      <input id="inp-pw" class="input" type="password" required autocomplete="current-password" placeholder="Enter role passphrase">
+    </div>
+    <div id="otp-wrap" class="hidden">
+      <label>Authenticator 2FA Code (Admin/Owner)</label>
+      <input id="inp-otp" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code">
+    </div>
+    <div id="err-box" class="banner banner-err hidden"></div>
+    <button id="btn-go" class="btn btn-primary btn-block" type="submit">Unlock Workspace</button>
+    <div class="sub">Developed by Konta Brothers • Private Encrypted Session</div>
+  </form>
+</main>
+<script id="boot-cfg" type="application/json" nonce="{{ csp_nonce }}">{{ cfg | tojson }}</script>
+<script nonce="{{ csp_nonce }}">
+(() => {
+  "use strict";
+  const CFG = JSON.parse(document.getElementById("boot-cfg").textContent);
+  const $ = (id) => document.getElementById(id);
+  function syncOtp() {
+    const need = CFG.totp_enabled && ($("sel-role").value === "admin" || $("sel-role").value === "owner");
+    $("otp-wrap").classList.toggle("hidden", !need);
+  }
+  $("sel-role").addEventListener("change", syncOtp);
+  syncOtp();
+
+  $("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("err-box").classList.add("hidden");
+    $("btn-go").disabled = true;
+    try {
+      const res = await fetch(`/ops/${CFG.slug}/auth`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: $("sel-role").value, password: $("inp-pw").value, otp: $("inp-otp").value }),
+      });
+      const d = await res.json();
+      if (d.ok) location.href = d.redirect;
+      else { $("err-box").textContent = d.error || "Access denied"; $("err-box").classList.remove("hidden"); }
+    } catch { $("err-box").textContent = "Connection error"; $("err-box").classList.remove("hidden"); }
+    finally { $("btn-go").disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>

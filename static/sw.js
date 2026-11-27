@@ -1,31 +1,17 @@
-const CACHE_NAME = "dhaba-os-offline-v2";
-const ASSETS = ["/"];
+const CACHE_NAME = "konta-dhaba-v3.2-clean";
+const SHELL = ["/static/app.css?v=32"];
 
-self.addEventListener("install", event => {
-    event.waitUntil(
-        caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)).catch(() => {})
-    );
-    self.skipWaiting();
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
-
-self.addEventListener("activate", event => {
-    event.waitUntil(self.clients.claim());
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-
-self.addEventListener("fetch", event => {
-    if (event.request.method !== "GET") return;
-    const url = new URL(event.request.url);
-    if (url.pathname === "/api/version") return;
-
-    event.respondWith(
-        fetch(event.request)
-            .then(res => {
-                if (res && res.status === 200 && (url.pathname === "/" || url.pathname === "/api/bootstrap")) {
-                    const copy = res.clone();
-                    caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
-                }
-                return res;
-            })
-            .catch(() => caches.match(event.request))
-    );
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET") return;
+  if (url.pathname.startsWith("/ops/") || url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/static/")) {
+    e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
+  }
 });

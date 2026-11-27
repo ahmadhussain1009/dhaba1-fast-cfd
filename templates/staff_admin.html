@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin &amp; Finance</title>
+<link rel="stylesheet" href="/static/app.css?v=32">
+</head>
+<body class="staff-dark">
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand-row">
+      <span class="cup-badge"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg></span>
+      <div>
+        <div class="brand">Dhaba Finance & Menu</div>
+        <div class="sub">Developed by Konta Brothers</div>
+      </div>
+    </div>
+    <nav class="staff-nav">
+      <a class="nav-tab" href="/ops/{{ cfg.slug }}/counter">Counter Queue</a>
+      {% if cfg.role in ['admin', 'owner'] %}<a class="nav-tab active" href="/ops/{{ cfg.slug }}/admin">Dhaba Finance &amp; Menu</a>{% endif %}
+      {% if cfg.role == 'owner' %}<a class="nav-tab" href="/ops/{{ cfg.slug }}/vault">Owner Vault</a>{% endif %}
+      {% if cfg.t1_url %}<a class="nav-tab" href="{{ cfg.t1_url }}" target="_blank" rel="noopener">Table 1 Order ↗</a>{% endif %}
+      {% if cfg.t99_url %}<a class="nav-tab" href="{{ cfg.t99_url }}" target="_blank" rel="noopener">Hostel QR ↗</a>{% endif %}
+    </nav>
+    <div class="row">
+      <button id="btn-shop" class="btn btn-sm" type="button">Shop Status</button>
+      <button id="btn-blur" class="btn btn-sm" type="button">Blur (Esc)</button>
+      <button id="btn-logout" class="btn btn-sm btn-red" type="button">Lock</button>
+    </div>
+  </div>
+</header>
+
+<main class="staff-wrap stack">
+  <section class="card">
+    <div class="row">
+      <div class="pills">
+        <button id="btn-today" class="pill active" type="button">Today</button>
+        <button id="btn-all" class="pill" type="button">All-Time</button>
+      </div>
+      <a class="btn btn-sm btn-primary" href="/ops/{{ cfg.slug }}/api/export_csv">Export Orders CSV</a>
+    </div>
+    <div class="stats-grid">
+      <div class="card"><div class="sub">Revenue</div><div id="st-rev" class="stat-val sensitive-val">Rs. 0</div></div>
+      <div class="card"><div class="sub">Cash / JazzCash</div><div id="st-split" class="stat-val sensitive-val">0 / 0</div></div>
+      <div class="card"><div class="sub">Kharcha (Expenses)</div><div id="st-kh" class="stat-val sensitive-val">Rs. 0</div></div>
+      <div class="card"><div class="sub">Net Profit</div><div id="st-prof" class="stat-val sensitive-val">Rs. 0</div></div>
+      <div class="card"><div class="sub">Valid Orders</div><div id="st-cnt" class="stat-val">0</div></div>
+    </div>
+    <div class="sub mt-1">Items Sold Breakdown (Rotis, Plates, Meals):</div>
+    <div id="top-items" class="pills"></div>
+  </section>
+
+  <!-- === CSV CENTER START === -->
+  <section class="card stack">
+    <div class="row">
+      <div>
+        <div class="card-title">Revenue &amp; Accounting CSV Center</div>
+        <div class="sub">Excel &amp; Google Sheets ready • Formula-injection protected • Zero student PII leak</div>
+      </div>
+      <div class="pills">
+        <button class="pill active csv-preset" data-p="today" type="button">Today</button>
+        <button class="pill csv-preset" data-p="7d" type="button">Last 7 Days</button>
+        <button class="pill csv-preset" data-p="month" type="button">This Month</button>
+        <button class="pill csv-preset" data-p="all" type="button">All-Time</button>
+      </div>
+    </div>
+    <div class="row">
+      <div><label>From Date</label><input id="csv-start" class="input" type="date"></div>
+      <div><label>To Date</label><input id="csv-end" class="input" type="date"></div>
+    </div>
+    <div class="row mt-1">
+      <button class="btn btn-sm btn-green csv-dl" data-ep="daily_revenue.csv" type="button">Daily Revenue &amp; Profit CSV</button>
+      <button class="btn btn-sm btn-primary csv-dl" data-ep="item_sales.csv" type="button">Item-Wise Sales CSV</button>
+      <button class="btn btn-sm csv-dl" data-ep="orders.csv" type="button">Detailed Orders CSV</button>
+      <button class="btn btn-sm csv-dl" data-ep="kharcha.csv" type="button">Kharcha Expenses CSV</button>
+      <button class="btn btn-sm btn-amber csv-dl" data-ep="accounting_pack.zip" type="button">Download All 4 (.ZIP Pack)</button>
+    </div>
+  </section>
+<!-- === CSV CENTER END === -->
+
+  <div class="grid-2">
+    <section class="card stack">
+      <div class="card-title">Add / Edit Menu &amp; Stock</div>
+      <form id="menu-form" class="stack">
+        <input id="m-id" type="hidden">
+        <div class="row">
+          <div class="flex-1"><label>Item Name</label><input id="m-name" class="input" required></div>
+          <div class="flex-1"><label>Category</label><input id="m-cat" class="input" value="Meals" required></div>
+        </div>
+        <div class="row">
+          <div class="flex-1"><label>Price (Rs.)</label><input id="m-price" class="input" type="number" min="0" required></div>
+          <div class="flex-1"><label>Stock (blank=unlim)</label><input id="m-stock" class="input" type="number" min="0"></div>
+          <div class="flex-1"><label>Prep (min)</label><input id="m-prep" class="input" type="number" min="1" value="5"></div>
+        </div>
+        <div class="row">
+          <label><input id="m-avail" type="checkbox" checked> Available</label>
+          <div class="row">
+            <button id="m-reset" class="btn btn-sm" type="button">Clear</button>
+            <button class="btn btn-sm btn-primary" type="submit">Save Item</button>
+          </div>
+        </div>
+      </form>
+      <div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Price</th><th>Stock</th><th>Status</th><th>Act</th></tr></thead><tbody id="menu-tb"></tbody></table></div>
+    </section>
+
+    <section class="card stack">
+      <div class="card-title">Daily Kharcha (Kitchen Expenses)</div>
+      <form id="kh-form" class="row">
+        <input id="kh-title" class="input" placeholder="e.g. Milk, Oil, Atta" required>
+        <input id="kh-amt" class="input" type="number" min="1" placeholder="Rs." required>
+        <button class="btn btn-primary btn-sm" type="submit">Add</button>
+      </form>
+      <div class="tbl-wrap"><table><thead><tr><th>Expense</th><th>Rs.</th><th>Date</th><th></th></tr></thead><tbody id="kh-tb"></tbody></table></div>
+
+      <div class="card-title mt-2">Banned Pranksters</div>
+      <div class="tbl-wrap"><table><thead><tr><th>Reason</th><th>IP</th><th>Date</th><th></th></tr></thead><tbody id="ban-tb"></tbody></table></div>
+    </section>
+  </div>
+</main>
+
+<script id="boot-cfg" type="application/json" nonce="{{ csp_nonce }}">{{ cfg | tojson }}</script>
+<script nonce="{{ csp_nonce }}">
+(() => {
+  "use strict";
+  const CFG = JSON.parse(document.getElementById("boot-cfg").textContent);
+  const $ = (id) => document.getElementById(id);
+  let dataCache = null, scope = "today";
+
+  function h(tag, cls, text, children) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    if (children) children.forEach((c) => c && el.appendChild(c));
+    return el;
+  }
+  async function post(url, body) {
+    const res = await fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": CFG.csrf },
+      body: JSON.stringify(body || {}),
+    });
+    if (res.status === 401) location.href = `/ops/${CFG.slug}`;
+    return res.json();
+  }
+
+  $("btn-blur").addEventListener("click", () => document.body.classList.toggle("privacy-blur"));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.toggle("privacy-blur"); });
+  $("btn-logout").addEventListener("click", async () => { const d = await post(`/ops/${CFG.slug}/logout`); if (d.redirect) location.href = d.redirect; });
+  $("btn-shop").addEventListener("click", async () => { await post(`/ops/${CFG.slug}/api/toggle_shop`); load(); });
+  $("btn-today").addEventListener("click", () => { scope = "today"; renderStats(); });
+  $("btn-all").addEventListener("click", () => { scope = "all_time"; renderStats(); });
+
+  function renderStats() {
+    if (!dataCache) return;
+    $("btn-today").classList.toggle("active", scope === "today");
+    $("btn-all").classList.toggle("active", scope === "all_time");
+    const s = dataCache[scope];
+    $("st-rev").textContent = `Rs. ${s.revenue}`;
+    $("st-split").textContent = `${s.cash} / ${s.jazzcash}`;
+    $("st-kh").textContent = `Rs. ${s.kharcha}`;
+    $("st-prof").textContent = `Rs. ${s.profit}`;
+    $("st-cnt").textContent = String(s.orders);
+    const ti = $("top-items"); ti.textContent = "";
+    s.top_items.forEach(([nm, q]) => ti.appendChild(h("span", "badge b-blue", `${nm}: ${q}`)));
+  }
+
+  async function load() {
+    const res = await fetch(`/ops/${CFG.slug}/api/admin_data`);
+    if (res.status === 401) { location.href = `/ops/${CFG.slug}`; return; }
+    dataCache = await res.json();
+    $("btn-shop").textContent = dataCache.shop_open ? "Shop: OPEN" : "Shop: CLOSED";
+    $("btn-shop").className = `btn btn-sm ${dataCache.shop_open ? "btn-green" : "btn-red"}`;
+    renderStats();
+
+    const mtb = $("menu-tb"); mtb.textContent = "";
+    dataCache.menu.forEach((m) => {
+      const bEd = h("button", "btn btn-sm", "Edit"); bEd.type = "button";
+      bEd.addEventListener("click", () => {
+        $("m-id").value = m.id; $("m-name").value = m.name; $("m-cat").value = m.category;
+        $("m-price").value = m.price; $("m-stock").value = m.stock === null ? "" : m.stock;
+        $("m-prep").value = m.prep_mins; $("m-avail").checked = m.available === 1;
+      });
+      const bDel = h("button", "btn btn-sm btn-red", "Del"); bDel.type = "button";
+      bDel.addEventListener("click", async () => { if (confirm(`Delete ${m.name}?`)) { await post(`/ops/${CFG.slug}/api/menu_delete`, { id: m.id }); load(); } });
+      mtb.appendChild(h("tr", "", null, [
+        h("td", "", `${m.name} (${m.category})`),
+        h("td", "", `Rs. ${m.price}`),
+        h("td", "", m.stock === null ? "Unlim" : String(m.stock)),
+        h("td", "", m.available ? "ON" : "OFF"),
+        h("td", "row", null, [bEd, bDel]),
+      ]));
+    });
+
+    const ktb = $("kh-tb"); ktb.textContent = "";
+    dataCache.kharcha.forEach((k) => {
+      const bD = h("button", "btn btn-sm btn-red", "X"); bD.type = "button";
+      bD.addEventListener("click", async () => { await post(`/ops/${CFG.slug}/api/kharcha_delete`, { id: k.id }); load(); });
+      ktb.appendChild(h("tr", "", null, [h("td", "", k.title), h("td", "sensitive-val", `Rs. ${k.amount}`), h("td", "sub", k.created_at.slice(0, 16)), h("td", "", null, [bD])]));
+    });
+
+    const btb = $("ban-tb"); btb.textContent = "";
+    dataCache.bans.forEach((b) => {
+      const bU = h("button", "btn btn-sm", "Unban"); bU.type = "button";
+      bU.addEventListener("click", async () => { await post(`/ops/${CFG.slug}/api/unban`, { id: b.id }); load(); });
+      btb.appendChild(h("tr", "", null, [h("td", "", b.reason), h("td", "mono sensitive-val", b.ip_addr), h("td", "sub", b.created_at.slice(0, 16)), h("td", "", null, [bU])]));
+    });
+  }
+
+  $("m-reset").addEventListener("click", () => { $("menu-form").reset(); $("m-id").value = ""; });
+  $("menu-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await post(`/ops/${CFG.slug}/api/menu_save`, {
+      id: $("m-id").value ? Number($("m-id").value) : null,
+      name: $("m-name").value, category: $("m-cat").value,
+      price: Number($("m-price").value),
+      stock: $("m-stock").value === "" ? null : Number($("m-stock").value),
+      prep_mins: Number($("m-prep").value), available: $("m-avail").checked,
+    });
+    $("menu-form").reset(); $("m-id").value = ""; load();
+  });
+
+  $("kh-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await post(`/ops/${CFG.slug}/api/kharcha_add`, { title: $("kh-title").value, amount: Number($("kh-amt").value) });
+    $("kh-form").reset(); load();
+  });
+
+  // === CSV CENTER JS START ===
+  (() => {
+    const startEl = document.getElementById("csv-start");
+    const endEl = document.getElementById("csv-end");
+    if (!startEl || !endEl) return;
+    let activePreset = "today";
+    const fmt = (d) => d.toISOString().slice(0, 10);
+    function applyPreset(p) {
+      activePreset = p;
+      const now = new Date();
+      if (p === "today") { startEl.value = fmt(now); endEl.value = fmt(now); }
+      else if (p === "7d") { const s = new Date(now); s.setDate(s.getDate() - 6); startEl.value = fmt(s); endEl.value = fmt(now); }
+      else if (p === "month") { startEl.value = fmt(new Date(now.getFullYear(), now.getMonth(), 1)); endEl.value = fmt(now); }
+      else { startEl.value = ""; endEl.value = ""; }
+      document.querySelectorAll(".csv-preset").forEach((b) => b.classList.toggle("active", b.dataset.p === p));
+    }
+    document.querySelectorAll(".csv-preset").forEach((b) => b.addEventListener("click", () => applyPreset(b.dataset.p)));
+    [startEl, endEl].forEach((el) => el.addEventListener("change", () => {
+      activePreset = "";
+      document.querySelectorAll(".csv-preset").forEach((b) => b.classList.remove("active"));
+    }));
+    document.querySelectorAll(".csv-dl").forEach((b) => b.addEventListener("click", () => {
+      const qs = new URLSearchParams();
+      if (activePreset) qs.set("preset", activePreset);
+      else {
+        if (startEl.value) qs.set("start", startEl.value);
+        if (endEl.value) qs.set("end", endEl.value);
+      }
+      location.href = `/ops/${CFG.slug}/api/export/${b.dataset.ep}?${qs.toString()}`;
+    }));
+    applyPreset("today");
+  })();
+  // === CSV CENTER JS END ===
+  load();
+})();
+</script>
+</body>
+</html>

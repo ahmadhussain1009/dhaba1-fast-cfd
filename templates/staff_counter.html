@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Counter Queue</title>
+<link rel="stylesheet" href="/static/app.css?v=32">
+</head>
+<body class="staff-dark">
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand-row">
+      <span class="cup-badge"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg></span>
+      <div>
+        <div class="brand">Live Counter Queue</div>
+        <div class="sub">Developed by Konta Brothers</div>
+      </div>
+    </div>
+    <nav class="staff-nav">
+      <a class="nav-tab active" href="/ops/{{ cfg.slug }}/counter">Counter Queue</a>
+      {% if cfg.role in ['admin', 'owner'] %}<a class="nav-tab" href="/ops/{{ cfg.slug }}/admin">Dhaba Finance &amp; Menu</a>{% endif %}
+      {% if cfg.role == 'owner' %}<a class="nav-tab" href="/ops/{{ cfg.slug }}/vault">Owner Vault</a>{% endif %}
+      {% if cfg.t1_url %}<a class="nav-tab" href="{{ cfg.t1_url }}" target="_blank" rel="noopener">Table 1 Order ↗</a>{% endif %}
+      {% if cfg.t99_url %}<a class="nav-tab" href="{{ cfg.t99_url }}" target="_blank" rel="noopener">Hostel QR ↗</a>{% endif %}
+    </nav>
+    <div class="row">
+      
+      <button id="btn-blur" class="btn btn-sm" type="button">Blur (Esc)</button>
+      <button id="btn-logout" class="btn btn-sm btn-red" type="button">Lock</button>
+    </div>
+  </div>
+</header>
+
+<main class="staff-wrap">
+  <div class="row">
+    <div class="pills">
+      <button class="pill active" data-f="active" type="button">Active Queue</button>
+      <button class="pill" data-f="ready" type="button">Ready for Pickup</button>
+      <button class="pill" data-f="done" type="button">Served / Cancelled</button>
+    </div>
+    <span id="sync-lbl" class="sub">Syncing...</span>
+  </div>
+  <div id="orders-grid" class="grid-2 mt-1"></div>
+</main>
+
+<div id="print-slip"></div>
+
+<script id="boot-cfg" type="application/json" nonce="{{ csp_nonce }}">{{ cfg | tojson }}</script>
+<script nonce="{{ csp_nonce }}">
+(() => {
+  "use strict";
+  const CFG = JSON.parse(document.getElementById("boot-cfg").textContent);
+  const $ = (id) => document.getElementById(id);
+  let filter = "active", orders = [], knownIds = new Set(), firstLoad = true;
+
+  function h(tag, cls, text, children) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    if (children) children.forEach((c) => c && el.appendChild(c));
+    return el;
+  }
+
+  function beepNew() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.frequency.value = 980; g.gain.setValueAtTime(0.18, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+      osc.connect(g); g.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.26);
+    } catch {}
+  }
+
+  function toggleBlur() { document.body.classList.toggle("privacy-blur"); }
+  $("btn-blur").addEventListener("click", toggleBlur);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleBlur(); });
+
+  $("btn-logout").addEventListener("click", async () => {
+    const res = await fetch(`/ops/${CFG.slug}/logout`, { method: "POST", headers: { "X-CSRF-Token": CFG.csrf } });
+    const d = await res.json(); if (d.redirect) location.href = d.redirect;
+  });
+
+  document.querySelectorAll(".pill[data-f]").forEach((p) => p.addEventListener("click", () => {
+    filter = p.dataset.f;
+    document.querySelectorAll(".pill[data-f]").forEach((x) => x.classList.toggle("active", x === p));
+    render();
+  }));
+
+  function printThermal(o) {
+    const slip = $("print-slip"); slip.textContent = "";
+    slip.append(
+      h("div", "slip-center slip-bold", CFG.shop_name),
+      h("div", "slip-center", `${o.order_code} | ${o.order_mode === "hostel" ? "GIRLS HOSTEL" : "TABLE " + o.table_no}`),
+      h("div", "slip-center", o.created_at),
+      h("div", "slip-hr")
+    );
+    if (o.customer_name) slip.appendChild(h("div", "", `Name: ${o.customer_name}`));
+    if (o.room) slip.appendChild(h("div", "", `Room: ${o.room}`));
+    if (o.phone) slip.appendChild(h("div", "", `Ph: ${o.phone}`));
+    slip.appendChild(h("div", "slip-hr"));
+    o.items.forEach((it) => slip.appendChild(h("div", "slip-row", null, [
+      h("span", "", `${it.qty}x ${it.name}`), h("span", "", `Rs.${it.price * it.qty}`),
+    ])));
+    slip.append(
+      h("div", "slip-hr"),
+      h("div", "slip-row slip-bold", null, [h("span", "", "TOTAL"), h("span", "", `Rs. ${o.total}`)]),
+      h("div", "", `Pay: ${o.payment_method.toUpperCase()} (${o.payment_verified ? "VERIFIED" : "UNVERIFIED"})`)
+    );
+    if (o.note) slip.appendChild(h("div", "", `Note: ${o.note}`));
+    slip.appendChild(h("div", "slip-hr"));
+    window.print();
+  }
+
+  async function doAction(id, action) {
+    if ((action === "cancel" || action === "fake_ban") && !confirm(`Confirm ${action.replace("_", " ").toUpperCase()}?`)) return;
+    const res = await fetch(`/ops/${CFG.slug}/api/order_action`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": CFG.csrf },
+      body: JSON.stringify({ id, action }),
+    });
+    if (res.status === 401) { location.href = `/ops/${CFG.slug}`; return; }
+    await fetchOrders(false);
+  }
+
+  function render() {
+    const grid = $("orders-grid"); grid.textContent = "";
+    const list = orders.filter((o) => {
+      if (filter === "active") return o.status === "pending" || o.status === "preparing";
+      if (filter === "ready") return o.status === "ready";
+      return o.status === "served" || o.status === "cancelled";
+    });
+    if (!list.length) { grid.appendChild(h("div", "sub", "No orders in this view.")); return; }
+
+    list.forEach((o) => {
+      const modeLbl = o.order_mode === "hostel" ? "GIRLS HOSTEL" : (o.order_mode === "faculty" ? `FACULTY T-${o.table_no}` : `TABLE ${o.table_no}`);
+      const modeCls = o.order_mode === "hostel" ? "b-red" : (o.order_mode === "faculty" ? "b-blue" : "b-amber");
+      const itemsUl = h("div", "stack mt-1");
+      o.items.forEach((i) => itemsUl.appendChild(h("div", "row", null, [h("span", "", `${i.qty}x ${i.name}`), h("span", "sub", `Rs. ${i.price * i.qty}`)])));
+
+      const meta = h("div", "stack mt-1");
+      if (o.customer_name) meta.appendChild(h("div", "sub", `Customer: ${o.customer_name}`));
+      if (o.room) meta.appendChild(h("div", "sub sensitive-val", `Room: ${o.room}`));
+      if (o.phone) meta.appendChild(h("div", "sub sensitive-val", `Phone: ${o.phone}`));
+      if (o.tid) meta.appendChild(h("div", "sub sensitive-val", `JazzCash TID: ${o.tid} (${o.payment_verified ? "VERIFIED" : "PENDING"})`));
+      if (o.note) meta.appendChild(h("div", "badge b-amber", `Note: ${o.note}`));
+
+      const btns = h("div", "row mt-2");
+      const mk = (lbl, cls, fn) => { const b = h("button", `btn btn-sm ${cls}`, lbl); b.type = "button"; b.addEventListener("click", fn); return b; };
+      if (o.status === "pending") btns.appendChild(mk("Start Prep", "btn-amber", () => doAction(o.id, "preparing")));
+      if (o.status === "pending" || o.status === "preparing") btns.appendChild(mk("Mark Ready", "btn-green", () => doAction(o.id, "ready")));
+      if (o.status === "ready") btns.appendChild(mk("Served", "btn-primary", () => doAction(o.id, "served")));
+      if (o.payment_method === "jazzcash" && !o.payment_verified && o.status !== "cancelled") btns.appendChild(mk("Verify TID", "btn-green", () => doAction(o.id, "verify_pay")));
+      btns.appendChild(mk("Print 76mm", "", () => printThermal(o)));
+      if (o.status !== "cancelled" && o.status !== "served") {
+        btns.appendChild(mk("Cancel", "", () => doAction(o.id, "cancel")));
+        btns.appendChild(mk("Fake & Ban", "btn-red", () => doAction(o.id, "fake_ban")));
+      }
+
+      grid.appendChild(h("div", "card", null, [
+        h("div", "row", null, [
+          h("strong", "", `${o.order_code}`),
+          h("span", `badge ${modeCls}`, modeLbl),
+          h("strong", "sensitive-val", `Rs. ${o.total}`),
+        ]),
+        h("div", "sub", `${o.created_at} • Status: ${o.status.toUpperCase()}`),
+        itemsUl, meta, btns,
+      ]));
+    });
+  }
+
+  async function fetchOrders(isPoll = true) {
+    if (isPoll && document.hidden) return;
+    try {
+      const res = await fetch(`/ops/${CFG.slug}/api/orders${isPoll ? "?poll=1" : ""}`);
+      if (res.status === 401) { location.href = `/ops/${CFG.slug}`; return; }
+      const d = await res.json();
+      if (!firstLoad && d.orders.some((o) => o.status === "pending" && !knownIds.has(o.id))) beepNew();
+      knownIds = new Set(d.orders.map((o) => o.id));
+      firstLoad = false; orders = d.orders;
+      $("sync-lbl").textContent = `Live • ${new Date().toLocaleTimeString()}`;
+      render();
+    } catch {}
+  }
+
+  fetchOrders(false);
+  setInterval(() => fetchOrders(true), 4000);
+})();
+</script>
+</body>
+</html>

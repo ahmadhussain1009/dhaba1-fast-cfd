@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Master Owner Vault</title>
+<link rel="stylesheet" href="/static/app.css?v=32">
+</head>
+<body class="staff-dark">
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand-row">
+      <span class="cup-badge"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg></span>
+      <div>
+        <div class="brand">Master Owner Vault</div>
+        <div class="sub">Developed by Konta Brothers</div>
+      </div>
+    </div>
+    <nav class="staff-nav">
+      <a class="nav-tab" href="/ops/{{ cfg.slug }}/counter">Counter Queue</a>
+      {% if cfg.role in ['admin', 'owner'] %}<a class="nav-tab" href="/ops/{{ cfg.slug }}/admin">Dhaba Finance &amp; Menu</a>{% endif %}
+      {% if cfg.role == 'owner' %}<a class="nav-tab active" href="/ops/{{ cfg.slug }}/vault">Owner Vault</a>{% endif %}
+      {% if cfg.t1_url %}<a class="nav-tab" href="{{ cfg.t1_url }}" target="_blank" rel="noopener">Table 1 Order ↗</a>{% endif %}
+      {% if cfg.t99_url %}<a class="nav-tab" href="{{ cfg.t99_url }}" target="_blank" rel="noopener">Hostel QR ↗</a>{% endif %}
+    </nav>
+    <div class="row">
+      
+      <button id="btn-blur" class="btn btn-sm" type="button">Blur (Esc)</button>
+      <button id="btn-logout" class="btn btn-sm btn-red" type="button">Lock</button>
+    </div>
+  </div>
+</header>
+
+<main class="staff-wrap stack">
+  <div class="grid-2">
+    <section class="card stack">
+      <div class="card-title">1. Stealth Portal URL &amp; Session Revocation</div>
+      <div class="sub">Current secret staff URL (bookmark privately):</div>
+      <div id="portal-url" class="mono sensitive-val"></div>
+      <button id="btn-rot-slug" class="btn btn-red btn-sm" type="button">Rotate Secret URL &amp; Kick All Other Staff</button>
+
+      <div class="card-title mt-2">2. Rotate Passwords (scrypt)</div>
+      <form id="pw-form" class="stack">
+        <select id="pw-target">
+          <option value="counter">Counter Live</option>
+          <option value="admin">Admin &amp; Finance</option>
+          <option value="owner">Master Owner</option>
+          <option value="faculty">Faculty VIP Passkey</option>
+        </select>
+        <input id="pw-new" class="input" type="password" minlength="8" placeholder="New passphrase (min 8 chars)" required>
+        <button class="btn btn-primary btn-sm" type="submit">Update Passphrase</button>
+      </form>
+      <div id="pw-msg" class="sub"></div>
+    </section>
+
+    <section class="card stack">
+      <div class="card-title">3. Admin/Owner TOTP 2FA (Google Authenticator)</div>
+      <div id="totp-status" class="badge">Checking...</div>
+      <div class="row">
+        <button id="btn-totp-setup" class="btn btn-sm btn-primary" type="button">Generate New 2FA Key</button>
+        <button id="btn-totp-off" class="btn btn-sm btn-red" type="button">Disable 2FA</button>
+      </div>
+      <div id="totp-setup-box" class="stack hidden">
+        <div class="sub">Add this secret key to Google Authenticator, then verify a 6-digit code:</div>
+        <div id="totp-secret" class="mono sensitive-val"></div>
+        <div class="row">
+          <input id="totp-code" class="input" maxlength="6" placeholder="6-digit code">
+          <button id="btn-totp-on" class="btn btn-sm btn-green" type="button">Verify &amp; Enable</button>
+        </div>
+      </div>
+
+      <div class="card-title mt-2">4. JazzCash &amp; 8558 SMS Webhook</div>
+      <form id="set-form" class="stack">
+        <input id="s-name" class="input" placeholder="Shop Name">
+        <input id="s-jcnum" class="input" placeholder="JazzCash Number">
+        <input id="s-jctitle" class="input" placeholder="JazzCash Account Title">
+        <div class="row">
+          <button class="btn btn-sm btn-primary" type="submit">Save Settings</button>
+          <button id="btn-rot-wh" class="btn btn-sm btn-amber" type="button">Rotate Webhook Token</button>
+        </div>
+      </form>
+      <div class="sub">Send SMS POST to <span id="wh-url" class="mono"></span> with HTTP header <span class="mono">X-Webhook-Token</span>:</div>
+      <div id="wh-tok" class="mono sensitive-val"></div>
+    </section>
+  </div>
+
+  <!-- === CSV CENTER START === -->
+  <section class="card stack">
+    <div class="row">
+      <div>
+        <div class="card-title">Revenue &amp; Accounting CSV Center</div>
+        <div class="sub">Excel &amp; Google Sheets ready • Formula-injection protected • Zero student PII leak</div>
+      </div>
+      <div class="pills">
+        <button class="pill active csv-preset" data-p="today" type="button">Today</button>
+        <button class="pill csv-preset" data-p="7d" type="button">Last 7 Days</button>
+        <button class="pill csv-preset" data-p="month" type="button">This Month</button>
+        <button class="pill csv-preset" data-p="all" type="button">All-Time</button>
+      </div>
+    </div>
+    <div class="row">
+      <div><label>From Date</label><input id="csv-start" class="input" type="date"></div>
+      <div><label>To Date</label><input id="csv-end" class="input" type="date"></div>
+    </div>
+    <div class="row mt-1">
+      <button class="btn btn-sm btn-green csv-dl" data-ep="daily_revenue.csv" type="button">Daily Revenue &amp; Profit CSV</button>
+      <button class="btn btn-sm btn-primary csv-dl" data-ep="item_sales.csv" type="button">Item-Wise Sales CSV</button>
+      <button class="btn btn-sm csv-dl" data-ep="orders.csv" type="button">Detailed Orders CSV</button>
+      <button class="btn btn-sm csv-dl" data-ep="kharcha.csv" type="button">Kharcha Expenses CSV</button>
+      <button class="btn btn-sm btn-amber csv-dl" data-ep="accounting_pack.zip" type="button">Download All 4 (.ZIP Pack)</button>
+    </div>
+  </section>
+<!-- === CSV CENTER END === -->
+
+  <section class="card stack">
+    <div class="row">
+      <div class="card-title">5. Cryptographically Signed QR Links (HMAC-SHA256)</div>
+      <a class="btn btn-sm btn-green" href="/ops/{{ cfg.slug }}/api/vault_backup">Download Consistent SQLite Backup</a>
+    </div>
+    <div id="qr-list" class="grid"></div>
+  </section>
+
+  <section class="card stack">
+    <div class="row">
+      <div class="card-title">6. Tamper-Evident Security &amp; Honeypot Logs</div>
+      <button id="btn-verify-logs" class="btn btn-sm btn-primary" type="button">Verify Hash Chain Integrity</button>
+    </div>
+    <div id="chain-res" class="sub"></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Event</th><th>Actor</th><th>IP</th><th>Detail</th></tr></thead><tbody id="logs-tb"></tbody></table></div>
+  </section>
+</main>
+
+<script id="boot-cfg" type="application/json" nonce="{{ csp_nonce }}">{{ cfg | tojson }}</script>
+<script nonce="{{ csp_nonce }}">
+(() => {
+  "use strict";
+  const CFG = JSON.parse(document.getElementById("boot-cfg").textContent);
+  const $ = (id) => document.getElementById(id);
+  function h(tag, cls, text, children) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    if (children) children.forEach((c) => c && el.appendChild(c));
+    return el;
+  }
+  async function post(url, body) {
+    const res = await fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": CFG.csrf },
+      body: JSON.stringify(body || {}),
+    });
+    if (res.status === 401) location.href = `/ops/${CFG.slug}`;
+    return res.json();
+  }
+
+  $("btn-blur").addEventListener("click", () => document.body.classList.toggle("privacy-blur"));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.toggle("privacy-blur"); });
+  $("btn-logout").addEventListener("click", async () => { const d = await post(`/ops/${CFG.slug}/logout`); if (d.redirect) location.href = d.redirect; });
+
+  $("btn-rot-slug").addEventListener("click", async () => {
+    if (!confirm("Rotate secret portal URL and immediately log out all other staff?")) return;
+    const d = await post(`/ops/${CFG.slug}/api/vault_rotate_slug`);
+    if (d.ok) location.href = d.new_url;
+  });
+
+  $("pw-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const d = await post(`/ops/${CFG.slug}/api/vault_rotate_password`, { target: $("pw-target").value, password: $("pw-new").value });
+    $("pw-msg").textContent = d.ok ? "Passphrase updated & hashed with scrypt." : (d.error || "Failed");
+    if (d.ok) $("pw-new").value = "";
+  });
+
+  $("btn-totp-setup").addEventListener("click", async () => {
+    const d = await post(`/ops/${CFG.slug}/api/vault_totp`, { action: "setup" });
+    if (d.ok) { $("totp-secret").textContent = `${d.secret}\n${d.uri}`; $("totp-setup-box").classList.remove("hidden"); }
+  });
+  $("btn-totp-on").addEventListener("click", async () => {
+    const d = await post(`/ops/${CFG.slug}/api/vault_totp`, { action: "enable", code: $("totp-code").value });
+    if (d.ok) { $("totp-setup-box").classList.add("hidden"); load(); } else alert(d.error || "Invalid code");
+  });
+  $("btn-totp-off").addEventListener("click", async () => {
+    if (confirm("Disable 2FA?")) { await post(`/ops/${CFG.slug}/api/vault_totp`, { action: "disable" }); load(); }
+  });
+
+  $("set-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await post(`/ops/${CFG.slug}/api/vault_settings`, { shop_name: $("s-name").value, jazzcash_num: $("s-jcnum").value, jazzcash_title: $("s-jctitle").value });
+    load();
+  });
+  $("btn-rot-wh").addEventListener("click", async () => {
+    const d = await post(`/ops/${CFG.slug}/api/vault_settings`, { rotate_webhook: true });
+    if (d.ok) $("wh-tok").textContent = d.webhook_token;
+  });
+
+  $("btn-verify-logs").addEventListener("click", async () => {
+    const res = await fetch(`/ops/${CFG.slug}/api/vault_verify_logs`);
+    const d = await res.json();
+    $("chain-res").textContent = d.intact
+      ? `VERIFIED INTACT: All ${d.count} hash-chained audit entries match cryptographic MACs.`
+      : `TAMPERING DETECTED at log ID #${d.broken_id}!`;
+  });
+
+  async function load() {
+    const res = await fetch(`/ops/${CFG.slug}/api/vault_data`);
+    if (res.status === 401) { location.href = `/ops/${CFG.slug}`; return; }
+    const d = await res.json();
+    $("portal-url").textContent = d.portal_url;
+    $("totp-status").textContent = d.totp_enabled ? "2FA ENABLED" : "2FA DISABLED";
+    $("totp-status").className = `badge ${d.totp_enabled ? "b-green" : "b-amber"}`;
+    $("s-name").value = d.shop_name; $("s-jcnum").value = d.jazzcash_num; $("s-jctitle").value = d.jazzcash_title;
+    $("wh-url").textContent = d.webhook_url; $("wh-tok").textContent = d.webhook_token;
+
+    const qrl = $("qr-list"); qrl.textContent = "";
+    d.qrs.forEach((q) => {
+      const b = h("button", "btn btn-sm", "Copy URL"); b.type = "button";
+      b.addEventListener("click", () => { navigator.clipboard.writeText(q.url); b.textContent = "Copied!"; });
+      qrl.appendChild(h("div", "card stack", null, [
+        h("div", "row", null, [h("strong", "", q.label), b]),
+        h("div", "mono sub sensitive-val", q.url),
+      ]));
+    });
+
+    const tb = $("logs-tb"); tb.textContent = "";
+    d.logs.forEach((l) => tb.appendChild(h("tr", "", null, [
+      h("td", "sub", l.ts), h("td", "", l.event), h("td", "", l.actor), h("td", "mono", l.ip), h("td", "sub", l.detail),
+    ])));
+  }
+  // === CSV CENTER JS START ===
+  (() => {
+    const startEl = document.getElementById("csv-start");
+    const endEl = document.getElementById("csv-end");
+    if (!startEl || !endEl) return;
+    let activePreset = "today";
+    const fmt = (d) => d.toISOString().slice(0, 10);
+    function applyPreset(p) {
+      activePreset = p;
+      const now = new Date();
+      if (p === "today") { startEl.value = fmt(now); endEl.value = fmt(now); }
+      else if (p === "7d") { const s = new Date(now); s.setDate(s.getDate() - 6); startEl.value = fmt(s); endEl.value = fmt(now); }
+      else if (p === "month") { startEl.value = fmt(new Date(now.getFullYear(), now.getMonth(), 1)); endEl.value = fmt(now); }
+      else { startEl.value = ""; endEl.value = ""; }
+      document.querySelectorAll(".csv-preset").forEach((b) => b.classList.toggle("active", b.dataset.p === p));
+    }
+    document.querySelectorAll(".csv-preset").forEach((b) => b.addEventListener("click", () => applyPreset(b.dataset.p)));
+    [startEl, endEl].forEach((el) => el.addEventListener("change", () => {
+      activePreset = "";
+      document.querySelectorAll(".csv-preset").forEach((b) => b.classList.remove("active"));
+    }));
+    document.querySelectorAll(".csv-dl").forEach((b) => b.addEventListener("click", () => {
+      const qs = new URLSearchParams();
+      if (activePreset) qs.set("preset", activePreset);
+      else {
+        if (startEl.value) qs.set("start", startEl.value);
+        if (endEl.value) qs.set("end", endEl.value);
+      }
+      location.href = `/ops/${CFG.slug}/api/export/${b.dataset.ep}?${qs.toString()}`;
+    }));
+    applyPreset("today");
+  })();
+  // === CSV CENTER JS END ===
+  load();
+})();
+</script>
+</body>
+</html>
